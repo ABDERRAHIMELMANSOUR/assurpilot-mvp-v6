@@ -11,39 +11,30 @@
 // (src/lib/keyyoCalls.ts) make every later event a status update.
 // The After-Call Work webhook (the existing n8n workflow) is not touched.
 //
-// ONLY THREE THINGS are taken from Ringover and kept: the adviser's number (the number called,
-// to_number), the customer's number (from_number) and the exact time it rang (timestamp). The
-// journal and the call store nothing else from the payload (no agent name, e-mail, raw fields).
-//
 // Security, either of:
 //   - the secret token of /admin/keyyo in the URL (?token=…) or header x-ringover-token;
 //   - the Ringover signature (header X-Ringover-Webhook-Signature, JWT HS512) checked with the
 //     webhook key of the Ringover dashboard, set as RINGOVER_WEBHOOK_SECRET in Vercel.
 // Otherwise 401 and nothing is written. The on/off switch of /admin/keyyo applies.
 //
-// FILTER: only INBOUND calls to one of OUR advisers go through:
-//   - data.direction = inbound (outbound, internal, missing direction: dropped, not journaled);
-//   - and the number called is the number of an active adviser (User.phoneNumber) — the case of
-//     a Keyyo standard forwarding to the adviser's Ringover number, where Ringover usually says
-//     nothing of the forward — or the call comes from a Keyyo standard line as read from the
-//     payload (keyyoStandardOrigin: a redirection field naming a standard line, or the number
-//     called being one).
-//   An inbound call matching neither is dropped AND journaled with its reason, so a missing
-//   adviser number shows up on /admin/keyyo instead of calls silently disappearing.
-// The adviser's team (or the standard line's) gives the agency (CPA / ALM) and the CRM link.
+// Only inbound, external calls whose ringing payload identifies a Keyyo standard line are admitted.
+// Status events can update an admitted call by its call_id. The journal records the origin decision.
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { normalizePhone } from "@/lib/phone";
+import { LINE_ROUTES, normalizePhone } from "@/lib/phone";
 import { entityOfTeamName } from "@/lib/entity";
 import { loadStandardLines } from "@/lib/keyyoStandard";
-import { applyKeyyoNotification, type ApplyResult } from "@/lib/keyyoCalls";
+import { applyKeyyoNotification, findAdmittedRingoverCall, type ApplyResult } from "@/lib/keyyoCalls";
 import { keyyoStandardOrigin, parseRingoverPayload, ringoverSignatureValid, type RingoverEndpoint } from "@/lib/ringoverWebhook";
 import {
   loadKeyyoWebhookSettings, loadRingoverUserMap, recordKeyyoEvent, saveRingoverUser, tokenMatches,
 } from "@/lib/keyyoStore";
 
-/** Active advisers by their number (national form): the numbers a Ringover call may ring. */
+// Active phone lines are useful for routing, but only these four numbers identify the standard.
+const STANDARD_NUMBERS = new Set(LINE_ROUTES.map((line) => line.numero));
+
+/** Active advisers by their number (national form), for assignment after admission. */
 async function loadAdviserPhones() {
   const users = await prisma.user.findMany({
     where: { role: { in: ["CONSEILLER", "SUPERVISEUR"] }, isActive: true, phoneNumber: { not: "" } },
@@ -64,7 +55,11 @@ async function readBody(req: NextRequest): Promise<Record<string, unknown>> {
     const raw = await req.text();
     const type = req.headers.get("content-type") ?? "";
     if (type.includes("json") || /^\s*[{[]/.test(raw)) {
-      const body = JSON.parse(raw);
+      // Ringover can send call_id as an integer larger than JavaScript's safe range.
+      // Match complete JSON strings so text resembling an identifier inside a value is left alone.
+      const json = raw.replace(/"(?:[^"\\]|\\.)*"(?:\s*:\s*\d{16,}(?=\s*[,}]))?/g, (token) =>
+        token.replace(/^("(?:call_id|callid|session_id)"\s*:\s*)(\d+)$/, '$1"$2"'));
+      const body = JSON.parse(json);
       if (body && typeof body === "object" && !Array.isArray(body)) Object.assign(out, body);
     } else {
       for (const [k, v] of new URLSearchParams(raw)) out[k] = v;
@@ -100,19 +95,24 @@ export async function handleRingoverWebhook(req: NextRequest, endpoint: Ringover
     return NextResponse.json({ ok: true, ignored: true, outcome: `${dropped} : ignoré (seuls les appels entrants sont traités)` });
   }
 
-  // …to one of our advisers' numbers, or from the Keyyo standard (read from the payload).
-  const [standard, adviserPhones] = await Promise.all([loadStandardLines(), loadAdviserPhones()]);
-  const origin = keyyoStandardOrigin(n, new Set(standard.keys()));
-  const byNumber = n.called ? adviserPhones.get(n.called) ?? [] : [];
+  const ringing = n.type === "ringing";
+  const origin = ringing ? keyyoStandardOrigin(n, STANDARD_NUMBERS) : null;
+  const admitted = !ringing && n.callRef ? await findAdmittedRingoverCall(n.callRef, n.eventAt) : null;
+  const standardNumber = origin?.line ?? admitted?.standardLine;
   const ringTime = n.eventAt ?? n.startedAt;
-  // The three fields kept, in the journal as in the logs.
   const kept = {
     endpoint, event: n.rawType, call_id: n.callRef?.replace(/^ringover:/, "") ?? null,
     numero_conseiller: n.called || null, numero_client: n.customer || null,
     heure: ringTime ? ringTime.toISOString().replace("T", " ").slice(0, 19) : null,
+    origine_keyyo: origin?.via ?? (admitted ? "sonnerie confirmée" : null),
+    numero_renvoi_present: n.redirectedFrom.length > 0,
+    numero_svi_present: !!n.ivrNumber,
   };
-  if (!origin && !byNumber.length) {
-    const outcome = `numéro appelé ${n.called || "(absent)"} : ni le numéro d'un conseiller actif, ni une ligne du standard Keyyo — ignoré`;
+  if (!n.callRef || !standardNumber) {
+    const reason = !n.callRef ? "identifiant d’appel Ringover absent"
+      : ringing ? "origine standard Keyyo non confirmée"
+        : "aucune sonnerie du standard Keyyo admise";
+    const outcome = reason + " : ignoré";
     console.log(`[ringover] ${endpoint} ${n.rawType} ${n.callRef ?? "-"} : ${outcome}`);
     await recordKeyyoEvent({
       type: `ringover:${n.rawType}`, callRef: n.callRef, customer: n.customer, called: n.called,
@@ -123,29 +123,37 @@ export async function handleRingoverWebhook(req: NextRequest, endpoint: Ringover
 
   // The adviser of the number called, when it is one person's (two accounts on one number: the
   // one of the standard line's team, else left to the usual matching).
-  const standardLine = origin ? standard.get(origin.line) ?? null : null;
+  const [standard, adviserPhones] = await Promise.all([loadStandardLines(), loadAdviserPhones()]);
+  const line = standard.get(standardNumber);
+  const byNumber = n.called ? adviserPhones.get(n.called) ?? [] : [];
   const owner = byNumber.length === 1 ? byNumber[0]
-    : byNumber.find((u) => standardLine?.teamId && u.teamId === standardLine.teamId) ?? null;
-  // The standard line the call is filed on (the "Ligne" column, the CRM link): the one it came
-  // from, else the one of the adviser's team.
-  const line = standardLine ?? (owner?.teamId ? [...standard.values()].find((l) => l.teamId === owner.teamId) ?? null : null);
-  if (line) n.lineCandidates = [line.numero, ...n.lineCandidates.filter((x) => x !== line.numero)];
+    : byNumber.find((u) => line?.teamId && u.teamId === line.teamId) ?? null;
+  n.lineCandidates = [standardNumber, ...n.lineCandidates.filter((x) => x !== standardNumber)];
   n.preferTeamId = line?.teamId ?? owner?.teamId ?? null;
   n.preferAgency = line?.agency ?? entityOfTeamName(owner?.team?.nom) ?? null;
   // Only the route is kept with the call: no agent name or e-mail.
-  n.trace = { standardLine: line?.numero ?? null, standardLabel: line?.label ?? null, agency: n.preferAgency, team: line?.teamName ?? owner?.team?.nom ?? null, ringoverNumber: n.called || null };
+  n.trace = {
+    standardLine: standardNumber,
+    standardLabel: line?.label ?? null,
+    agency: n.preferAgency,
+    team: line?.teamName ?? owner?.team?.nom ?? null,
+    ringoverNumber: n.called || null,
+    keyyoOrigin: origin?.via,
+  };
   // The ring time is the call's time.
-  if (n.type === "ringing" && n.eventAt) n.startedAt = n.eventAt;
+  if (ringing && n.eventAt) n.startedAt = n.eventAt;
   // To the CRM on the first ring only; answer and hang-up just update the status.
-  n.crmPush = n.type === "ringing" ? "on-ring" : "never";
+  n.crmPush = ringing ? "on-ring" : "never";
 
   // The customer: from_number, unless that is one of our own numbers (the standard presenting its
   // line when forwarding) — then the original caller of another field.
   const ours = (x: string) => standard.has(x) || adviserPhones.has(x);
-  if (n.from && ours(n.from)) {
+  if (admitted) {
+    n.customer = admitted.callerNumber;
+  } else if (n.from && ours(n.from)) {
     n.customer = n.customerAlternates.find((x) => !ours(x)) ?? "";
-    kept.numero_client = n.customer || null;
   }
+  kept.numero_client = n.customer || null;
 
   let result: ApplyResult = { outcome: "", callId: null, adviserId: null, adviserName: null };
   if (!settings.enabled) {
@@ -177,7 +185,7 @@ export async function handleRingoverWebhook(req: NextRequest, endpoint: Ringover
   }
   await recordKeyyoEvent({
     type: `ringover:${n.rawType}`, callRef: n.callRef, customer: n.customer, called: n.called,
-    standardLine: line?.numero ?? null, standardLabel: line?.label ?? null, agency: n.preferAgency,
+    standardLine: standardNumber, standardLabel: line?.label ?? null, agency: n.preferAgency,
     adviserId: result.adviserId, adviserName: result.adviserName, callId: result.callId, outcome: result.outcome,
     params: { ...kept, conseiller: result.adviserName },
   });

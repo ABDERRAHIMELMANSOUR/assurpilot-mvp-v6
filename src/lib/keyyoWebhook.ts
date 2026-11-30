@@ -96,6 +96,7 @@ export type KeyyoNotification = {
   trace?: {
     standardLine?: string | null; standardLabel?: string | null; agency?: string | null; team?: string | null;
     ringoverNumber?: string | null; ringoverAgent?: string | null;
+    keyyoOrigin?: string;
   };
 };
 
