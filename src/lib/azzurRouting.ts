@@ -116,7 +116,15 @@ export function fillTemplateUrl(template: string, values: Record<string, string>
   const url = new URL(template);
   const filled = new URLSearchParams();
   for (const [key, value] of url.searchParams) {
-    filled.append(key, value.replace(VARIABLE_RE, (_, name: string) => values[name] ?? ""));
+    let empty = false;
+    let out = value.replace(VARIABLE_RE, (_, name: string) => {
+      const v = values[name] ?? "";
+      if (!v) empty = true;
+      return v;
+    });
+    // "$telephone - $conseiller" with no adviser: "0647136210", not "0647136210 - ".
+    if (empty) out = out.replace(/^[\s\-–|,/]+|[\s\-–|,/]+$/g, "");
+    filled.append(key, out);
   }
   url.search = filled.toString();
   return url;
