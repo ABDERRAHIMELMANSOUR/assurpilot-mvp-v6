@@ -66,6 +66,8 @@ export type CallTrace = {
   standardLine?: string | null; standardLabel?: string | null; agency?: string | null; team?: string | null;
   ringoverNumber?: string | null; ringoverAgent?: string | null;
   answeredBy?: string | null; answeredByAdviser?: string | null;
+  /** Ringover admission evidence, set only when a ringing payload identifies the standard. */
+  keyyoOrigin?: string;
 };
 
 /** How long a missed call waits before it is sent (another line or an interception may answer). */
@@ -92,6 +94,26 @@ function readMeta(raw: string | null | undefined): KeyyoMeta | null {
   } catch {
     return null;
   }
+}
+
+function recentCallByRef(ref: string, nowWall: Date) {
+  return {
+    rawMeta: { contains: `"keyyoRef":${JSON.stringify(ref)}` },
+    startedAt: { gte: new Date(nowWall.getTime() - 12 * 3600_000) },
+  };
+}
+
+/** A Ringover status update can reuse the standard and caller confirmed at the ring. */
+export async function findAdmittedRingoverCall(callRef: string, eventAt: Date | null) {
+  const call = await prisma.call.findFirst({
+    where: recentCallByRef(callRef, eventAt ?? parisWallClock(new Date())),
+    orderBy: { startedAt: "desc" },
+    select: { rawMeta: true, callerNumber: true },
+  });
+  const meta = readMeta(call?.rawMeta);
+  const trace = meta?.trace;
+  if (!call || meta?.provider !== "ringover" || !trace?.keyyoOrigin || !trace.standardLine) return null;
+  return { standardLine: trace.standardLine, callerNumber: call.callerNumber };
 }
 
 /** The call holding Keyyo dialogue `dref` (last 12 hours), for an interception or a transfer. */
@@ -230,7 +252,7 @@ export async function applyKeyyoNotification(n: KeyyoNotification, now: Date = n
     find("ligne", () => n.adviserCandidates.map((p) => byPhone.get(p)).find(Boolean));
   if (!adviser && n.callRef && !n.sessionId) {
     const prior = await prisma.call.findFirst({
-      where: { rawMeta: { contains: `"keyyoRef":${JSON.stringify(n.callRef)}` }, startedAt: { gte: new Date(nowWall.getTime() - 12 * 3600_000) } },
+      where: recentCallByRef(n.callRef, nowWall),
       orderBy: { startedAt: "desc" },
       select: { assignedUserId: true },
     });
@@ -283,13 +305,12 @@ export async function applyKeyyoNotification(n: KeyyoNotification, now: Date = n
     const existing = taken
       ? await tx.call.findUnique({ where: { id: taken.id } })
       : await tx.call.findFirst({
-          where: {
-            rawMeta: { contains: `"keyyoRef":${JSON.stringify(ref)}` },
-            startedAt: { gte: new Date(nowWall.getTime() - 12 * 3600_000) },
-          },
+          where: recentCallByRef(ref, nowWall),
           orderBy: { startedAt: "desc" },
         });
-    const meta: KeyyoMeta = readMeta(existing?.rawMeta) ?? {
+    const priorMeta = readMeta(existing?.rawMeta);
+    if (n.provider === "ringover" && n.type !== "ringing" && !priorMeta?.trace?.keyyoOrigin) return null;
+    const meta: KeyyoMeta = priorMeta ?? {
       source: "keyyo-webhook", keyyoRef: ref, numeroAppelant: line.numero, events: [], dref: n.dref,
       ...(n.provider ? { provider: n.provider } : {}),
     };
@@ -382,6 +403,7 @@ export async function applyKeyyoNotification(n: KeyyoNotification, now: Date = n
     return { call, sendNow, sendIfStillMissed, created: !existing };
   });
 
+  if (!result) return { outcome: "aucune sonnerie du standard Keyyo admise : ignoré", callId: null, adviserId: null, adviserName: null };
   const { call } = result;
   const target: PushTarget = { adviser, lineLabel: line.label };
   if (result.sendNow) push(call, target);

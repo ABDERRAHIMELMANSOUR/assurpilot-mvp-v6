@@ -25,10 +25,9 @@
 // ONLY INBOUND CALLS are kept: "direction" must say inbound (inbound / in / incoming / entrant).
 // Outbound, internal (is_internal) and calls whose direction is missing or unknown are ignored.
 //
-// And only calls to one of our advisers' numbers (checked in ringoverEndpoint.ts) or FORWARDED FROM
-// THE KEYYO STANDARD (keyyoStandardOrigin), recognised from the payload alone:
+// A ringing event must also identify a line of the Keyyo standard (keyyoStandardOrigin):
 //   1. a redirection / transfer field naming a Keyyo standard line: redirected_from,
-//      redirecting_number, forwarded_from, diverted_from, transferred_from, transfer,
+//      redirecting_number, forwarded_from, diverted_from, transferred_from,
 //      original_called_number… — at the top, in "data" or in "metadata";
 //   2. otherwise (direct forward) the number called (to_number / callee, or the IVR number) being
 //      itself a Keyyo standard line.
@@ -91,26 +90,28 @@ function num(...values: unknown[]): number | null {
 // Field names under which a redirection / transfer origin may come (compared without case or
 // separators). A value may be a number, or an object holding it (from / number / from_number…).
 const REDIRECT_KEYS = [
-  "redirected_from", "redirect_from", "redirected_by", "redirecting", "redirecting_number", "redirection",
-  "redirect", "forwarded_from", "forward_from", "forwarded_by", "forwarding_number", "diverted_from",
-  "diversion", "diversion_number", "transferred_from", "transfer_from", "transfer", "transferred_by",
-  "original_number", "original_called_number", "original_to_number", "original_callee", "origin_number",
-  "keyyo_line", "keyyo_number", "ligne_keyyo", "standard",
+  "redirected_from", "redirect_from", "redirected_by", "redirecting", "redirecting_number",
+  "forwarded_from", "forward_from", "forwarded_by", "forwarding_number", "diverted_from",
+  "diversion_number", "transferred_from", "transfer_from", "transferred_by",
+  "original_called_number", "original_to_number", "original_callee",
+  "keyyo_line", "keyyo_number", "ligne_keyyo",
 ].map((k) => k.replace(/[^a-z0-9]/g, ""));
+const REDIRECT_CONTAINERS = ["redirect", "redirection", "diversion", "transfer"];
+const ORIGIN_NUMBER_KEYS = ["from", "number", "from_number", "numero", "phone", "line", "original"];
 const NESTED_NUMBER_KEYS = ["from", "number", "from_number", "numero", "phone", "line", "to_number", "original"];
 const CUSTOMER_KEYS = [
   "original_from_number", "original_from", "original_caller", "original_caller_number", "original_caller_id",
   "customer_number", "customer", "client_number", "numero_client", "caller_number", "calling_number", "cli",
 ].map((k) => k.replace(/[^a-z0-9]/g, ""));
 
-function numbersUnder(keys: string[], sources: Obj[]): string[] {
+function numbersUnder(keys: string[], sources: Obj[], numberKeys = NESTED_NUMBER_KEYS): string[] {
   const found: string[] = [];
   const add = (v: unknown) => {
     if (typeof v === "string" || typeof v === "number") {
       const digits = String(v).replace(/\D/g, "");
       if (digits.length >= 9) found.push(normalizePhone(String(v)));
     } else if (isObj(v)) {
-      for (const k of NESTED_NUMBER_KEYS) if (k in v) add(v[k]);
+      for (const k of numberKeys) if (k in v) add(v[k]);
     } else if (Array.isArray(v)) {
       v.forEach(add);
     }
@@ -124,13 +125,15 @@ function numbersUnder(keys: string[], sources: Obj[]): string[] {
 }
 
 function redirectNumbers(...sources: Obj[]): string[] {
-  return numbersUnder(REDIRECT_KEYS, sources);
+  const containers = sources.flatMap((src) => REDIRECT_CONTAINERS.map((key) => src[key]).filter(isObj));
+  return numbersUnder(REDIRECT_KEYS, sources, ORIGIN_NUMBER_KEYS)
+    .concat(numbersUnder(["from", "fromnumber", ...REDIRECT_KEYS], containers, ORIGIN_NUMBER_KEYS));
 }
 
 export type KeyyoOrigin = {
   /** The Keyyo standard line the call came from (national form). */
   line: string;
-  via: "redirection" | "numéro appelé";
+  via: "redirection" | "numéro appelé" | "SVI";
 };
 
 /**
@@ -144,8 +147,8 @@ export function keyyoStandardOrigin(
 ): KeyyoOrigin | null {
   const redirected = n.redirectedFrom.find((x) => keyyoLines.has(x));
   if (redirected) return { line: redirected, via: "redirection" };
-  const direct = [n.called, n.ivrNumber].filter(Boolean).find((x) => keyyoLines.has(x));
-  if (direct) return { line: direct, via: "numéro appelé" };
+  if (keyyoLines.has(n.called)) return { line: n.called, via: "numéro appelé" };
+  if (keyyoLines.has(n.ivrNumber)) return { line: n.ivrNumber, via: "SVI" };
   return null;
 }
 
@@ -189,7 +192,8 @@ export function parseRingoverPayload(body: Obj, endpoint: RingoverEndpoint): Rin
   // The customer: the caller of an inbound call (nothing else is processed).
   const customer = anonymous || !inbound ? "" : from;
 
-  const callId = text(data.call_id, data.session_id, data.callid, data.id);
+  // The event id identifies a single webhook, whereas call_id links the call's events.
+  const callId = text(data.call_id, data.callid, data.session_id);
   const firstname = text(user.firstname, data.user_firstname) || null;
   const lastname = text(user.lastname, data.user_lastname) || null;
   const fullName = text(user.concat_name, user.name, data.user_name, data.agent_name, data.agent) || null;

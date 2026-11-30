@@ -131,13 +131,11 @@ export default function KeyyoWebhookCard() {
               <li><b>Dès que l&apos;appel sonne</b>, il apparaît « En cours » chez le conseiller et part au CRM, <b>une seule fiche par appel</b>
                 {" "}(<span className="font-mono">call_id</span>), même s&apos;il sonne sur plusieurs postes. Décroché et raccroché ne font que mettre
                 {" "}le statut à jour (« Répondu », ou « Manqué » tout de suite) : rien n&apos;est renvoyé au CRM.</li>
-              <li>Seules trois informations sont gardées : le <b>numéro du conseiller</b> (<span className="font-mono">to_number</span>), le
+              <li>Les informations de la sonnerie sont le <b>numéro du conseiller</b> (<span className="font-mono">to_number</span>), le
                 {" "}<b>numéro du client</b> (<span className="font-mono">from_number</span>) et l&apos;<b>heure de sonnerie</b>
                 {" "}(<span className="font-mono">timestamp</span>).</li>
-              <li><b>Seuls les appels entrants vers un conseiller</b> sont traités : <span className="font-mono">direction: inbound</span>, et un numéro
-                {" "}appelé qui est le <b>numéro d&apos;un conseiller actif</b> (fiche du conseiller) ou une ligne du standard Keyyo (ou un champ de renvoi
-                {" "}qui en nomme une). Sortants et internes : ignorés sans rien enregistrer. Un appel entrant vers un autre numéro est ignoré
-                {" "}<b>et noté au journal</b> : vérifiez alors le numéro du conseiller.</li>
+              <li><b>Seuls les appels entrants confirmés par une ligne du standard Keyyo</b> sont traités. La sonnerie doit identifier cette ligne
+                {" "}dans le renvoi, le numéro appelé ou le SVI. Le journal indique le motif si l&apos;origine ne peut pas être confirmée.</li>
               <li>Le conseiller est celui dont le numéro a été appelé ; si c&apos;est une ligne du standard, l&apos;utilisateur Ringover du payload
                 {" "}sert à le retrouver (e-mail, puis prénom et nom), sans être enregistré. Les événements d&apos;un appel sont reliés par
                 {" "}<span className="font-mono">call_id</span>.</li>
@@ -208,7 +206,7 @@ export default function KeyyoWebhookCard() {
           })()}
           <p className="text-[11px] text-slate-400 mt-1">
             Ringover : client → ligne du standard Keyyo d&apos;origine (agence) → numéro Ringover appelé → agent qui a décroché sur Ringover → conseiller
-            AssurPilot. Cliquez une ligne pour voir les paramètres exacts envoyés par Keyyo ou Ringover.
+            AssurPilot. Cliquez une ligne pour consulter les informations enregistrées et le résultat du filtre Ringover.
           </p>
         </>
       )}
