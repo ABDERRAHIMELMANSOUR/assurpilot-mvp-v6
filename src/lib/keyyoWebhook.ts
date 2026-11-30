@@ -86,6 +86,12 @@ export type KeyyoNotification = {
   preferAgency?: "CPA" | "ALM" | null;
   /** Team of that standard line (Santé / Auto of the agency): its adviser is preferred first. */
   preferTeamId?: string | null;
+  /**
+   * When the call goes to the CRM. Absent (Keyyo): when answered, or a missed call a few seconds
+   * after its hang-up. "on-ring" (Ringover "ringing"): at once, on the first ring of the call.
+   * "never" (Ringover "answered" / "ended"): status only, the fiche left at the ring.
+   */
+  crmPush?: "on-ring" | "never";
   /** Route Keyyo standard -> Ringover, kept in the call's rawMeta (see CallTrace in keyyoCalls). */
   trace?: {
     standardLine?: string | null; standardLabel?: string | null; agency?: string | null; team?: string | null;

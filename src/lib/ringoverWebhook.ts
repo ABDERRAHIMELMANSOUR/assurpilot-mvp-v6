@@ -25,8 +25,8 @@
 // ONLY INBOUND CALLS are kept: "direction" must say inbound (inbound / in / incoming / entrant).
 // Outbound, internal (is_internal) and calls whose direction is missing or unknown are ignored.
 //
-// And ONLY CALLS FORWARDED FROM THE KEYYO STANDARD (keyyoStandardOrigin), recognised from the
-// payload alone — nothing to configure:
+// And only calls to one of our advisers' numbers (checked in ringoverEndpoint.ts) or FORWARDED FROM
+// THE KEYYO STANDARD (keyyoStandardOrigin), recognised from the payload alone:
 //   1. a redirection / transfer field naming a Keyyo standard line: redirected_from,
 //      redirecting_number, forwarded_from, diverted_from, transferred_from, transfer,
 //      original_called_number… — at the top, in "data" or in "metadata";
@@ -42,7 +42,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { normalizePhone } from "@/lib/phone";
 import { eventType, parisWallClock, type KeyyoEventType, type KeyyoNotification } from "@/lib/keyyoWebhook";
 
-export type RingoverEndpoint = "answered" | "ended";
+export type RingoverEndpoint = "ringing" | "answered" | "ended";
 
 export type RingoverNotification = KeyyoNotification & {
   /** Ringover's user id of the agent, to remember which AssurPilot adviser it is. */
@@ -167,7 +167,7 @@ const RINGOVER_EVENTS: Record<string, KeyyoEventType> = {
 };
 
 /**
- * Reads one Ringover webhook. `endpoint` is the URL it came on (/answered or /ended); the
+ * Reads one Ringover webhook. `endpoint` is the URL it came on (/ringing, /answered or /ended); the
  * payload's own "event" wins when it names a call event (a "missed" sent to /ended…).
  */
 export function parseRingoverPayload(body: Obj, endpoint: RingoverEndpoint): RingoverNotification {
@@ -177,7 +177,7 @@ export function parseRingoverPayload(body: Obj, endpoint: RingoverEndpoint): Rin
 
   const rawEvent = text(body.event, data.event, data.type).toLowerCase();
   const type: KeyyoEventType = RINGOVER_EVENTS[rawEvent] ?? (rawEvent ? eventType(rawEvent) : "unknown");
-  const effective: KeyyoEventType = type === "unknown" ? (endpoint === "answered" ? "answered" : "ended") : type;
+  const effective: KeyyoEventType = type === "unknown" ? (endpoint === "ringing" ? "ringing" : endpoint === "answered" ? "answered" : "ended") : type;
   const missed = rawEvent === "missed" || rawEvent === "voicemail";
 
   const dir = text(data.direction, data.call_direction).toLowerCase();

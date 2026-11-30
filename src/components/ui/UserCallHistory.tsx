@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import Link from "next/link";
 import CallsTable from "./CallsTable";
 import StatCard from "./StatCard";
@@ -97,7 +97,13 @@ export default function UserCallHistory({
 
   useEffect(() => { fetchCalls(); }, [fetchCalls]);
   // Calls notified by Keyyo appear by themselves.
-  usePolling(() => fetchCalls(true), 10_000);
+  // Every 2 s (a ringing Ringover call shows up almost at once); a refresh still running is not doubled.
+  const polling = useRef(false);
+  usePolling(async () => {
+    if (polling.current) return;
+    polling.current = true;
+    try { await fetchCalls(true); } finally { polling.current = false; }
+  }, 2_000);
 
   // Ungrouped list, so one row is one call and these counts are exact.
   const answered = calls.filter((c) => !c.isMissed).length;

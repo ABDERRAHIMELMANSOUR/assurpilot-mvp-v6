@@ -14,7 +14,7 @@ type EventRow = {
 };
 type Info = {
   enabled: boolean; url: string | null; tokenFromEnv: boolean; events: EventRow[];
-  ringover: { answered: string; ended: string } | null; ringoverSigned: boolean;
+  ringover: { ringing: string; answered: string; ended: string } | null; ringoverSigned: boolean;
   standardOverview: StandardOverview[];
 };
 
@@ -117,6 +117,7 @@ export default function KeyyoWebhookCard() {
             <p className="text-xs font-semibold text-slate-700">Webhooks Ringover (appels passant par Ringover)</p>
             {info.ringover ? (
               <>
+                <CopyUrl label="Appels entrants (sonnerie)" url={info.ringover.ringing} />
                 <CopyUrl label="Appels décrochés" url={info.ringover.answered} />
                 <CopyUrl label="Appels raccrochés" url={info.ringover.ended} />
               </>
@@ -124,17 +125,21 @@ export default function KeyyoWebhookCard() {
               <p className="text-xs text-slate-500 mt-1">Activez l&apos;interrupteur pour générer les URL sécurisées.</p>
             )}
             <ol className="text-[11px] text-slate-600 mt-2 list-decimal pl-4 space-y-0.5">
-              <li>Dashboard Ringover → <b>Développeur</b> → <b>Webhooks</b> : collez la 1<sup>re</sup> URL dans <b>Appels décrochés</b>, la 2<sup>e</sup> dans <b>Appels raccrochés</b>
-                {" "}(et, si vous voulez les manqués, aussi dans <b>Appels manqués</b>). Ne touchez pas au webhook <b>After-Call Work</b> (n8n).</li>
-              <li><b>Seuls les appels entrants renvoyés par le standard Keyyo</b> sont traités : <span className="font-mono">direction: inbound</span>, et
-                {" "}un champ de renvoi / transfert (<span className="font-mono">redirected_from</span>, <span className="font-mono">transferred_from</span>,
-                {" "}<span className="font-mono">metadata</span>…) qui nomme une ligne du standard, ou un numéro appelé (<span className="font-mono">to_number</span>)
-                {" "}qui est lui-même une ligne du standard (renvoi direct). Rien à configurer : la ligne d&apos;origine est lue dans ce que Ringover envoie.
-                {" "}Appels sortants, internes, directs ou venant d&apos;ailleurs : ignorés,
-                {" "}sans rien enregistrer. Pour chaque appel gardé, le journal note le numéro du client (<span className="font-mono">from_number</span>), le numéro
-                {" "}appelé (<span className="font-mono">to_number</span>) et la ligne du standard.</li>
-              <li>Le conseiller est l&apos;utilisateur Ringover qui a décroché, retrouvé par son <b>e-mail</b> puis ses <b>prénom et nom</b> dans AssurPilot
-                (puis mémorisé) ; le client est le numéro appelant (<span className="font-mono">from_number</span>) ; les deux événements sont reliés par
+              <li>Dashboard Ringover → <b>Développeur</b> → <b>Webhooks</b> : collez la 1<sup>re</sup> URL dans l&apos;événement des <b>appels entrants qui sonnent</b>,
+                {" "}la 2<sup>e</sup> dans <b>Appels décrochés</b>, la 3<sup>e</sup> dans <b>Appels raccrochés</b> (et <b>Appels manqués</b>).
+                {" "}Ne touchez pas au webhook <b>After-Call Work</b> (n8n).</li>
+              <li><b>Dès que l&apos;appel sonne</b>, il apparaît « En cours » chez le conseiller et part au CRM, <b>une seule fiche par appel</b>
+                {" "}(<span className="font-mono">call_id</span>), même s&apos;il sonne sur plusieurs postes. Décroché et raccroché ne font que mettre
+                {" "}le statut à jour (« Répondu », ou « Manqué » tout de suite) : rien n&apos;est renvoyé au CRM.</li>
+              <li>Seules trois informations sont gardées : le <b>numéro du conseiller</b> (<span className="font-mono">to_number</span>), le
+                {" "}<b>numéro du client</b> (<span className="font-mono">from_number</span>) et l&apos;<b>heure de sonnerie</b>
+                {" "}(<span className="font-mono">timestamp</span>).</li>
+              <li><b>Seuls les appels entrants vers un conseiller</b> sont traités : <span className="font-mono">direction: inbound</span>, et un numéro
+                {" "}appelé qui est le <b>numéro d&apos;un conseiller actif</b> (fiche du conseiller) ou une ligne du standard Keyyo (ou un champ de renvoi
+                {" "}qui en nomme une). Sortants et internes : ignorés sans rien enregistrer. Un appel entrant vers un autre numéro est ignoré
+                {" "}<b>et noté au journal</b> : vérifiez alors le numéro du conseiller.</li>
+              <li>Le conseiller est celui dont le numéro a été appelé ; si c&apos;est une ligne du standard, l&apos;utilisateur Ringover du payload
+                {" "}sert à le retrouver (e-mail, puis prénom et nom), sans être enregistré. Les événements d&apos;un appel sont reliés par
                 {" "}<span className="font-mono">call_id</span>.</li>
               <li>
                 Signature Ringover : {info.ringoverSigned
