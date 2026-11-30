@@ -1021,46 +1021,42 @@ présenté », « Numéro appelé », « Numéro appelant ») sont aussi accept�
 
 ### Appels en temps réel : webhooks Ringover
 
-Pour les appels qui passent par **Ringover** (numéros Google Ads renvoyés Keyyo → Ringover), deux
+Pour les appels qui passent par **Ringover** (numéros Google Ads renvoyés Keyyo → Ringover), trois
 endpoints publics, à coller dans le Dashboard Ringover → Développeur → Webhooks (URL affichées, prêtes à
 copier, sur `/admin/keyyo`) :
 
-| Webhook Ringover | URL |
-|---|---|
-| Appels décrochés | `https://<app>/api/ringover/answered?token=<secret>` |
-| Appels raccrochés (et, si voulu, Appels manqués) | `https://<app>/api/ringover/ended?token=<secret>` |
+| Webhook Ringover | URL | Effet |
+|---|---|---|
+| Appels entrants qui sonnent (`ringing`) | `https://<app>/api/ringover/ringing?token=<secret>` | appel « En cours » dans AssurPilot **et fiche envoyée au CRM tout de suite** |
+| Appels décrochés | `https://<app>/api/ringover/answered?token=<secret>` | statut « Répondu » seulement |
+| Appels raccrochés (et Appels manqués) | `https://<app>/api/ringover/ended?token=<secret>` | fin, durée, « Manqué » tout de suite si personne n'a décroché |
 
-Le webhook **After-Call Work** (workflow n8n existant) n'est pas concerné. Les deux événements suivent la
-même logique que Keyyo (`src/lib/keyyoCalls.ts`) :
+Le webhook **After-Call Work** (workflow n8n existant) n'est pas concerné.
 
-- **Données lues** (format JSON Ringover `{event, resource, timestamp, data: {…}}`, ou à plat) :
-  `from_number` / `caller` = le client, `to_number` / `callee` = le numéro Ringover appelé (ligne),
-  `user` (`firstname`, `lastname`, `email`, `user_id`) / `user_name` = l'agent, `duration_in_seconds` /
-  `duration`, `call_id` / `session_id` = l'appel (relie décroché et raccroché), `start_time`,
-  `hangup_time`, `timestamp` (heures, converties en heure de Paris comme l'import).
-- **Conseiller** : l'utilisateur Ringover retrouvé par son **e-mail**, puis ses **prénom + nom** (un homonyme
-  n'est pas deviné), puis le numéro appelé ; le lien `user_id` Ringover → conseiller est ensuite mémorisé
-  (`azzur_routes` « ringover:user:<id> »), ce qui sert aux événements « missed » sans agent.
-- **Décroché** : « Répondu » chez l'agent, fiche envoyée (AZZUR Santé « APE » + numéro avec son id_user,
-  ProAssur Auto), une seule fois. **Raccroché** : heure de fin et durée Ringover ; un raccroché avec agent
-  sans décroché reçu avant est traité comme décroché puis raccroché. **Manqué** (`event: missed`) :
-  « Manqué », fiche envoyée 12 s plus tard s'il l'est toujours.
-- **Filtre : seuls les appels entrants renvoyés par le standard Keyyo** sont traités. Il faut :
-  1. `direction` = `inbound` (`in`, `incoming`) — sortants (`outbound`), internes (`is_internal`), sans
-     direction ou autre : ignorés ;
-  2. **et** la ligne du standard Keyyo d'origine, lue **uniquement dans le payload** (rien à configurer) :
-     - un champ de renvoi / transfert (`redirected_from`, `redirecting_number`, `forwarded_from`,
-       `diverted_from`, `transferred_from`, `transfer`, `original_called_number`…, en haut du JSON, dans
-       `data` ou dans `metadata` ; valeur = numéro, ou objet `{from | number | from_number}`) qui est une
-       **ligne du standard** (les 4 lignes de production et les lignes actives de « Lignes ») ;
-     - sinon (renvoi direct) le numéro appelé (`to_number` / `callee`, ou le numéro de SVI) est lui-même
-       une ligne du standard.
+- **Temps réel** : dès que l'appel sonne, l'appel est créé chez le conseiller et la fiche part au CRM (AZZUR
+  Santé / ProAssur Auto, selon l'équipe), sans attendre le décroché ni le raccroché. L'écran du conseiller
+  et l'historique des appels se rafraîchissent toutes les 2 s. L'envoi suit l'interrupteur « Envois
+  automatiques » de `/admin/azzur`.
+- **Une seule fiche par appel** : l'appel est repéré par le `call_id` Ringover. Qu'il sonne sur plusieurs
+  postes, que Ringover renvoie l'événement ou que décroché / raccroché suivent, il n'y a qu'un appel et qu'un
+  envoi (verrou par appel + marque « envoyé »). Décroché et raccroché ne renvoient **rien** au CRM ; un
+  appel manqué passe « Manqué » tout de suite (plus d'attente de 12 s), sa fiche étant déjà partie à la
+  sonnerie. Une sonnerie arrivée en retard, après le raccroché, ne rouvre pas l'appel.
+- **Trois informations seulement** sont prises de Ringover et gardées : le **numéro du conseiller**
+  (`to_number`, le numéro appelé), le **numéro du client** (`from_number`) et l'**heure exacte de
+  sonnerie** (`timestamp`, en heure de Paris ; c'est l'heure de l'appel). Le journal ne stocke que
+  celles-ci (plus l'identifiant `call_id`) ; ni nom, ni e-mail de l'agent Ringover.
+- **Filtre** : seuls les appels **entrants** (`direction` = `inbound`) vers **un de nos conseillers** :
+  1. le numéro appelé est le **numéro d'un conseiller actif** (champ téléphone de sa fiche AssurPilot) —
+     c'est le cas d'un renvoi du standard Keyyo vers le numéro Ringover du conseiller, où Ringover ne dit
+     en général rien du renvoi ;
+  2. ou l'appel vient d'une **ligne du standard Keyyo**, lue dans le payload (champ de renvoi
+     `redirected_from`, `transferred_from`, `metadata`… qui nomme une ligne du standard, ou numéro appelé
+     qui en est une).
 
-     Cette ligne fixe l'équipe, donc l'agence (CPA / ALM) et l'espace (Santé / Auto).
-
-  Un appel direct à Ringover, ou renvoyé depuis un autre numéro, est ignoré. Tout appel ignoré reçoit une
-  réponse 200 (Ringover ne renvoie pas) : aucun appel, **rien au journal**. Les numéros masqués sont ignorés
-  aussi. Un appel gardé est classé sur la ligne du standard d'où il vient (colonne « Ligne », lien CRM).
+  Sortants et internes : ignorés sans rien enregistrer. Un appel entrant vers un autre numéro est ignoré
+  **et noté au journal** avec sa raison : si un conseiller manque, renseignez son numéro Ringover sur sa
+  fiche. Les numéros masqués sont ignorés.
 - **Bonne agence, bon conseiller, bon client** : l'agence de cette ligne est prioritaire pour trouver le
   conseiller — parmi les comptes que désignent l'utilisateur Ringover (lien mémorisé, e-mail, nom), celui de
   l'agence ; si c'est le compte de l'autre agence, le compte de la même personne dans cette agence (une
@@ -1079,15 +1075,11 @@ même logique que Keyyo (`src/lib/keyyoCalls.ts`) :
   comptes, homonymes). `/admin/keyyo` affiche cette correspondance par agence (équipe, conseillers, e-mails,
   « lié à Ringover ») et signale ce qui empêcherait une attribution sûre :
   ligne sans équipe, équipe sans conseiller, deux comptes actifs au même nom ou au même numéro.
-- **Traçabilité Keyyo → Ringover** (client → standard Keyyo publié sur Google Ads pour CPA ou ALM → renvoi
-  vers Ringover → agent qui décroche). Pour chaque appel gardé, le **journal** (`/admin/keyyo`, table
-  `keyyo_events` ; colonnes `called`, `standardLine`, `standardLabel`, `agency`, `agent` ajoutées par
-  `ADD COLUMN IF NOT EXISTS`, sans toucher aux lignes existantes) montre :
-  le **numéro du client** (`from_number`, ou l'appelant d'origine) ; la **ligne du standard Keyyo d'origine**
-  et son **agence CPA / ALM** ; le **numéro Ringover appelé** ; l'**agent qui a décroché sur Ringover** tel que
-  Ringover le nomme (nom, e-mail, id) **→ le conseiller AssurPilot** retenu. Filtre par agence. L'appel
-  garde le même parcours dans `rawMeta.trace` (`standardLine`, `agency`, `ringoverNumber`, `answeredBy` —
-  le dernier agent qui a décroché, après un transfert sur Ringover —, `answeredByAdviser`).
+- **Conseiller, équipe, agence** : le conseiller est celui dont le numéro a été appelé ; son équipe donne
+  l'agence (CPA / ALM), la ligne du standard (colonne « Ligne ») et le lien CRM. Si le numéro appelé est une
+  ligne du standard (ou est partagé par deux comptes), l'utilisateur Ringover du payload sert seulement à
+  retrouver le conseiller (lien mémorisé, e-mail, nom), sans être enregistré. L'appel garde dans
+  `rawMeta.trace` la ligne du standard, l'agence et le numéro Ringover appelé.
 - **CPA / ALM sans ambiguïté** : une ligne du standard appartient à une seule équipe, donc à une seule agence ;
   un conseiller d'une autre agence ou d'une autre équipe que la ligne est signalé au journal.
 - **Sécurité** : le jeton secret de `/admin/keyyo` (le même que Keyyo, « Nouvelle URL » change les deux)

@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { useSession } from "next-auth/react";
 import CallsTable from "@/components/ui/CallsTable";
 import StatCard from "@/components/ui/StatCard";
@@ -39,7 +39,14 @@ export default function ConseillerPage() {
 
   useEffect(() => { fetchData(); }, [fetchData]);
   // Calls notified by Keyyo appear by themselves (« En cours », then « Répondu » / « Manqué »).
-  usePolling(() => fetchData(true), 10_000);
+  // Every 2 s, so a ringing Ringover call shows up almost at once; a refresh still running is
+  // not doubled.
+  const polling = useRef(false);
+  usePolling(async () => {
+    if (polling.current) return;
+    polling.current = true;
+    try { await fetchData(true); } finally { polling.current = false; }
+  }, 2_000);
 
   const user         = session?.user as any;
   const pendingCount = calls.filter((c) => !c.result).length;

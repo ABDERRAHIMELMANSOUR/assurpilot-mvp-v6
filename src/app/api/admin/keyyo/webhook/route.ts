@@ -27,7 +27,7 @@ function originOf(req: NextRequest): string {
 function ringoverUrls(req: NextRequest, token: string | null) {
   if (!token) return null;
   const q = `?token=${encodeURIComponent(token)}`;
-  return { answered: `${originOf(req)}/api/ringover/answered${q}`, ended: `${originOf(req)}/api/ringover/ended${q}` };
+  return { ringing: `${originOf(req)}/api/ringover/ringing${q}`, answered: `${originOf(req)}/api/ringover/answered${q}`, ended: `${originOf(req)}/api/ringover/ended${q}` };
 }
 
 function webhookUrl(req: NextRequest, token: string | null): string | null {

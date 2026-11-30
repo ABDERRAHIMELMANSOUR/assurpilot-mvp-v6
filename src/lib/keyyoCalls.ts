@@ -339,18 +339,24 @@ export async function applyKeyyoNotification(n: KeyyoNotification, now: Date = n
       data.statut = "REPONDU";
       // Answered after another line hung up (standard, interception, transfer): not over yet.
       if (firstAnswer) { data.endedAt = null; data.durationSeconds = 0; }
-    } else if (n.type === "ringing" && existing) {
-      // A standard call ringing the next line: still in progress.
+    } else if (n.type === "ringing" && existing && !(n.provider === "ringover" && existing.endedAt)) {
+      // A standard call ringing the next line: still in progress. (A Ringover ring arriving
+      // late, after the hang-up, does not reopen the call.)
       data.isMissed = false;
       data.statut = "EN_COURS";
       data.endedAt = null;
     }
 
-    // Sent once: when answered (or a plain notification). A missed call is sent later, if it is
-    // still missed then (scheduleMissedPush).
-    const sendNow = !meta.pushed && answered;
+    // Sent once per call (meta.pushed, under the lock of the call). Keyyo: when answered (or a
+    // plain notification); a missed call later, if it is still missed then (scheduleMissedPush).
+    // Ringover: on the first ring ("on-ring"), answered or not; its answer and hang-up only
+    // update the status ("never").
+    const sendNow = !meta.pushed && (
+      n.crmPush === "on-ring" ? n.type === "ringing"
+        : n.crmPush === "never" ? false
+          : answered);
     if (sendNow) meta.pushed = true;
-    const sendIfStillMissed = !meta.pushed && endsCall && !answered;
+    const sendIfStillMissed = !n.crmPush && !meta.pushed && endsCall && !answered;
     const ended = endsCall;
 
     let call;
