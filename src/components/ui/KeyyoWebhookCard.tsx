@@ -134,8 +134,9 @@ export default function KeyyoWebhookCard() {
               <li>Les informations de la sonnerie sont le <b>numéro du conseiller</b> (<span className="font-mono">to_number</span>), le
                 {" "}<b>numéro du client</b> (<span className="font-mono">from_number</span>) et l&apos;<b>heure de sonnerie</b>
                 {" "}(<span className="font-mono">timestamp</span>).</li>
-              <li><b>Seuls les appels entrants confirmés par une ligne du standard Keyyo</b> sont traités. La sonnerie doit identifier cette ligne
-                {" "}dans le renvoi, le numéro appelé ou le SVI. Le journal indique le motif si l&apos;origine ne peut pas être confirmée.</li>
+              <li><b>Seuls les appels entrants confirmés par une ligne du standard Keyyo</b> sont traités. Si la sonnerie Ringover ne donne pas
+                {" "}le standard, configurez l&apos;API serveur Keyyo sur la ligne qui effectue le renvoi. Une notification de sonnerie Keyyo peut
+                {" "}confirmer le standard si elle indique aussi le numéro du client et la destination Ringover.</li>
               <li>Le conseiller est celui dont le numéro a été appelé ; si c&apos;est une ligne du standard, l&apos;utilisateur Ringover du payload
                 {" "}sert à le retrouver (e-mail, puis prénom et nom), sans être enregistré. Les événements d&apos;un appel sont reliés par
                 {" "}<span className="font-mono">call_id</span>.</li>

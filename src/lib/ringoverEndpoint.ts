@@ -17,22 +17,38 @@
 //     webhook key of the Ringover dashboard, set as RINGOVER_WEBHOOK_SECRET in Vercel.
 // Otherwise 401 and nothing is written. The on/off switch of /admin/keyyo applies.
 //
-// Only inbound, external calls whose ringing payload identifies a Keyyo standard line are admitted.
+// Only inbound, external calls with evidence from Ringover or Keyyo CTI are admitted.
 // Status events can update an admitted call by its call_id. The journal records the origin decision.
+import { setTimeout as delay } from "node:timers/promises";
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { LINE_ROUTES, normalizePhone } from "@/lib/phone";
 import { entityOfTeamName } from "@/lib/entity";
 import { loadStandardLines } from "@/lib/keyyoStandard";
+import { findKeyyoForwarding } from "@/lib/keyyoForwarding";
 import { applyKeyyoNotification, findAdmittedRingoverCall, type ApplyResult } from "@/lib/keyyoCalls";
-import { keyyoStandardOrigin, parseRingoverPayload, ringoverSignatureValid, type RingoverEndpoint } from "@/lib/ringoverWebhook";
+import { keyyoStandardOrigin, parseRingoverPayload, ringoverSignatureValid, type KeyyoOrigin, type RingoverEndpoint } from "@/lib/ringoverWebhook";
 import {
   loadKeyyoWebhookSettings, loadRingoverUserMap, recordKeyyoEvent, saveRingoverUser, tokenMatches,
 } from "@/lib/keyyoStore";
 
 // Active phone lines are useful for routing, but only these four numbers identify the standard.
 const STANDARD_NUMBERS = new Set(LINE_ROUTES.map((line) => line.numero));
+
+const KEYYO_WAIT_MS = 2_000;
+const RETRY_INTERVAL_MS = 400;
+
+/** The two providers may deliver in either order. Stop waiting as soon as the row is visible. */
+async function waitFor<T>(read: () => Promise<T | null>, waitMs: number): Promise<T | null> {
+  const deadline = performance.now() + waitMs;
+  for (;;) {
+    const found = await read();
+    const remaining = deadline - performance.now();
+    if (found !== null || remaining <= 0) return found;
+    await delay(Math.min(remaining, RETRY_INTERVAL_MS));
+  }
+}
 
 /** Active advisers by their number (national form), for assignment after admission. */
 async function loadAdviserPhones() {
@@ -96,8 +112,22 @@ export async function handleRingoverWebhook(req: NextRequest, endpoint: Ringover
   }
 
   const ringing = n.type === "ringing";
-  const origin = ringing ? keyyoStandardOrigin(n, STANDARD_NUMBERS) : null;
-  const admitted = !ringing && n.callRef ? await findAdmittedRingoverCall(n.callRef, n.eventAt) : null;
+  const { callRef, customer, called, ringingAt } = n;
+  let origin: KeyyoOrigin | null = ringing ? keyyoStandardOrigin(n, STANDARD_NUMBERS) : null;
+  const forwarding = settings.enabled && ringing && !origin && callRef && customer && called && ringingAt
+    ? { callRef, customer, destination: called, occurredAt: ringingAt }
+    : null;
+  if (forwarding) {
+    const line = await waitFor(() => findKeyyoForwarding(forwarding), KEYYO_WAIT_MS).catch((error: unknown) => {
+      console.error("[ringover] confirmation Keyyo indisponible :", error instanceof Error ? error.message : error);
+      return null;
+    });
+    if (line) origin = { line, via: "notification Keyyo" };
+  }
+  // A short call can answer/end while its ringing is still waiting for Keyyo's notification.
+  const admitted = !ringing && settings.enabled && callRef
+    ? await waitFor(() => findAdmittedRingoverCall(callRef, n.eventAt), KEYYO_WAIT_MS + RETRY_INTERVAL_MS)
+    : null;
   const standardNumber = origin?.line ?? admitted?.standardLine;
   const ringTime = n.eventAt ?? n.startedAt;
   const kept = {
@@ -107,6 +137,7 @@ export async function handleRingoverWebhook(req: NextRequest, endpoint: Ringover
     origine_keyyo: origin?.via ?? (admitted ? "sonnerie confirmée" : null),
     numero_renvoi_present: n.redirectedFrom.length > 0,
     numero_svi_present: !!n.ivrNumber,
+    recherche_notification_keyyo: !!forwarding,
   };
   if (!n.callRef || !standardNumber) {
     const reason = !n.callRef ? "identifiant d’appel Ringover absent"

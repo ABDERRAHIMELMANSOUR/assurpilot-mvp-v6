@@ -15,8 +15,10 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { parseKeyyoNotification } from "@/lib/keyyoWebhook";
+import { isKeyyoForwardedLeg, recordKeyyoForwarding } from "@/lib/keyyoForwarding";
 import { applyKeyyoNotification } from "@/lib/keyyoCalls";
 import { loadKeyyoWebhookSettings, recordKeyyoEvent, tokenMatches } from "@/lib/keyyoStore";
+import { normalizePhone } from "@/lib/phone";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -62,6 +64,7 @@ async function handle(req: NextRequest) {
   }
 
   const n = parseKeyyoNotification(params);
+  const forwarded = isKeyyoForwardedLeg(n) ? n.keyyoCti : null;
   let outcome: string;
   let callId: string | null = null;
   let adviserId: string | null = null;
@@ -70,13 +73,25 @@ async function handle(req: NextRequest) {
     outcome = "webhook désactivé sur /admin/keyyo : reçu, aucun appel créé";
   } else {
     try {
-      ({ outcome, callId, adviserId, adviserName } = await applyKeyyoNotification(n));
+      if (forwarded) {
+        // Ringover owns the call and CRM send. This leg only proves the forward.
+        outcome = n.type !== "ringing" ? "renvoi vers Ringover : statut traité par Ringover"
+          : await recordKeyyoForwarding(n) ? "renvoi vers Ringover confirmé à la sonnerie"
+            : "renvoi vers Ringover : horodatage ou identifiant Keyyo inutilisable";
+      } else {
+        ({ outcome, callId, adviserId, adviserName } = await applyKeyyoNotification(n));
+      }
     } catch (error) {
       outcome = `erreur : ${error instanceof Error ? error.message : String(error)}`.slice(0, 300);
       console.error("[keyyo] notification non traitée:", outcome);
     }
   }
-  await recordKeyyoEvent({ type: n.rawType || n.type, callRef: n.callRef, customer: n.customer, called: n.account, adviserId, adviserName, callId, outcome, params });
+  await recordKeyyoEvent({
+    type: n.rawType || n.type, callRef: n.callRef, customer: n.customer,
+    called: forwarded ? normalizePhone(forwarded.callee) : n.account,
+    standardLine: forwarded ? normalizePhone(forwarded.redirecting) : null,
+    adviserId, adviserName, callId, outcome, params,
+  });
   console.log(`[keyyo] ${n.rawType || n.type} ref=${n.callRef ?? "-"} -> ${outcome}`);
   // Keyyo only needs a 200; the text helps when testing the URL by hand.
   return new NextResponse(`OK ${outcome}`, { status: 200, headers: { "Content-Type": "text/plain; charset=utf-8" } });

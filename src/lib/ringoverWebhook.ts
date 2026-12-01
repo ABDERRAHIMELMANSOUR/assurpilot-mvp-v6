@@ -64,6 +64,8 @@ export type RingoverNotification = KeyyoNotification & {
   customerAlternates: string[];
   /** On a hangup: the call WAS answered (it has an agent), though no "answered" came first. */
   answeredBeforeEnd: Date | null;
+  /** Provider timestamp in UTC for pairing the ringing with a Keyyo CTI event. */
+  ringingAt: Date | null;
 };
 
 type Obj = Record<string, unknown>;
@@ -133,7 +135,7 @@ function redirectNumbers(...sources: Obj[]): string[] {
 export type KeyyoOrigin = {
   /** The Keyyo standard line the call came from (national form). */
   line: string;
-  via: "redirection" | "numéro appelé" | "SVI";
+  via: "redirection" | "numéro appelé" | "SVI" | "notification Keyyo";
 };
 
 /**
@@ -163,6 +165,14 @@ function when(v: unknown): Date | null {
   if (/^\d{10}(\.\d+)?$/.test(s) || /^\d{13}$/.test(s)) return parisWallClock(s);
   const d = new Date(s);
   return Number.isNaN(d.getTime()) ? null : parisWallClock(s);
+}
+
+function providerInstant(value: unknown): Date | null {
+  const raw = text(value);
+  const ms = /^\d{10}(\.\d+)?$/.test(raw) ? Number(raw) * 1000
+    : /^\d{13}$/.test(raw) ? Number(raw)
+      : /(?:Z|[+-]\d{2}:\d{2})$/i.test(raw) ? Date.parse(raw) : NaN;
+  return Number.isFinite(ms) ? new Date(ms) : null;
 }
 
 const RINGOVER_EVENTS: Record<string, KeyyoEventType> = {
@@ -247,6 +257,7 @@ export function parseRingoverPayload(body: Obj, endpoint: RingoverEndpoint): Rin
       .filter((x) => x !== from),
     ivrNumber: normalizePhone(text(ivr.number)),
     answeredBeforeEnd,
+    ringingAt: effective === "ringing" ? providerInstant(body.timestamp) ?? providerInstant(data.start_time) : null,
   };
 }
 

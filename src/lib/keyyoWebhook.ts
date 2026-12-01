@@ -82,6 +82,16 @@ export type KeyyoNotification = {
   adviserHint?: { userId?: string | null; email?: string | null; firstname?: string | null; lastname?: string | null; fullName?: string | null };
   /** Source of the notification, kept in the call's rawMeta ("ringover"); Keyyo when absent. */
   provider?: "ringover";
+  /** Explicit CTI fields. Unlike the display timestamps, occurredAt is a real UTC instant. */
+  keyyoCti?: {
+    account: string;
+    caller: string;
+    callee: string;
+    redirecting: string;
+    occurredAt: Date | null;
+    type: string;
+    reference: string | null;
+  };
   /** Agency of the standard line the call came from: the adviser of that agency is preferred. */
   preferAgency?: "CPA" | "ALM" | null;
   /** Team of that standard line (Santé / Auto of the agency): its adviser is preferred first. */
@@ -173,6 +183,10 @@ export function parseKeyyoNotification(raw: Record<string, unknown>): KeyyoNotif
   const duration = pick(params, "Durée réelle", "duree", "duration");
   const tsms = pick(params, "tsms", "_tsms_", "event_time");
   const rawCallee = pick(params, "callee", "called", "to").replace(/\D/g, "");
+  const ctiTime = pick(params, "tsms");
+  const ctiDialogue = pick(params, "dref");
+  const ctiCallRef = pick(params, "callref");
+  const ctiSession = pick(params, "session", "session_id");
 
   // Keyyo's own rule (only meaningful when it sent the line).
   const direction: KeyyoDirection = !account ? "unknown" : caller && caller === account ? "outgoing" : callee && callee === account ? "incoming" : "unknown";
@@ -196,6 +210,15 @@ export function parseKeyyoNotification(raw: Record<string, unknown>): KeyyoNotif
     drefReplace: pick(params, "drefreplace", "dref_replace") || null,
     account,
     callee,
+    keyyoCti: {
+      account: pick(params, "account"),
+      caller: pick(params, "caller"),
+      callee: pick(params, "callee"),
+      redirecting: pick(params, "redirecting", "redirecting_number"),
+      occurredAt: /^\d{13}$/.test(ctiTime) ? new Date(Number(ctiTime)) : null,
+      type: pick(params, "type", "n_type").toUpperCase(),
+      reference: ctiDialogue ? `dref:${ctiDialogue}` : ctiCallRef ? `callref:${ctiCallRef}` : ctiSession ? `session:${ctiSession}` : null,
+    },
     // Keyyo: a call answered by voicemail shows an answering number of 22 digits.
     voicemail: rawType ? eventType(rawType) === "answered" && rawCallee.length >= 20 : false,
   };
