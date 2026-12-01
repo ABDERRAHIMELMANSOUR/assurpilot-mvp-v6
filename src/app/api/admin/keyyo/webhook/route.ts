@@ -13,8 +13,9 @@ import type { NextRequest } from "next/server";
 import { badRequest, handleApiError, readJson, requireRole } from "@/lib/api";
 import { getSiteUrl } from "@/lib/site-url";
 import { KEYYO_URL_PARAMS } from "@/lib/keyyoWebhook";
-import { loadKeyyoEvents, loadKeyyoWebhookSettings, loadRingoverUserMap, regenerateKeyyoToken, setKeyyoWebhookEnabled } from "@/lib/keyyoStore";
+import { loadKeyyoEvents, loadKeyyoWebhookSettings, loadRingoverUserMap, regenerateKeyyoToken, setKeyyoWebhookEnabled, setRingoverTrace } from "@/lib/keyyoStore";
 import { loadStandardOverview } from "@/lib/keyyoStandard";
+import { parseRingingTraceSettings } from "@/lib/ringoverWebhook";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -47,6 +48,7 @@ export async function GET(req: NextRequest) {
       enabled: settings.enabled,
       url: webhookUrl(req, settings.token),
       ringover: ringoverUrls(req, settings.token),
+      ringoverTrace: settings.ringoverTrace,
       ringoverSigned: !!(process.env.RINGOVER_WEBHOOK_SECRET ?? "").trim(),
       tokenFromEnv: !!(process.env.KEYYO_WEBHOOK_TOKEN ?? "").trim(),
       events,
@@ -59,7 +61,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const admin = await requireRole("ADMINISTRATEUR");
-    const { action } = await readJson<{ action?: unknown }>(req);
+    const { action, destinations } = await readJson<{ action?: unknown; destinations?: unknown }>(req);
     if (action === "regenerate") {
       if ((process.env.KEYYO_WEBHOOK_TOKEN ?? "").trim()) throw badRequest("Le jeton est fixé par la variable KEYYO_WEBHOOK_TOKEN de Vercel.");
       await regenerateKeyyoToken(admin.userId);
@@ -67,11 +69,23 @@ export async function POST(req: NextRequest) {
       const settings = await loadKeyyoWebhookSettings();
       if (action === "enable" && !settings.token) await regenerateKeyyoToken(admin.userId);
       await setKeyyoWebhookEnabled(action === "enable", admin.userId);
+    } else if (action === "start-ringover-trace") {
+      const until = new Date(Date.now() + 30 * 60_000).toISOString();
+      const trace = typeof destinations === "string" ? parseRingingTraceSettings(destinations, until) : null;
+      if (!trace) throw badRequest("Renseignez les numéros Ringover appelés, séparés par des virgules.");
+      await setRingoverTrace(trace, admin.userId);
+    } else if (action === "stop-ringover-trace") {
+      await setRingoverTrace(null, admin.userId);
     } else {
-      throw badRequest("action : regenerate, enable ou disable");
+      throw badRequest("Action inconnue.");
     }
     const settings = await loadKeyyoWebhookSettings();
-    return NextResponse.json({ enabled: settings.enabled, url: webhookUrl(req, settings.token), ringover: ringoverUrls(req, settings.token) });
+    return NextResponse.json({
+      enabled: settings.enabled,
+      url: webhookUrl(req, settings.token),
+      ringover: ringoverUrls(req, settings.token),
+      ringoverTrace: settings.ringoverTrace,
+    });
   } catch (error) {
     return handleApiError(error, "POST /api/admin/keyyo/webhook");
   }

@@ -9,18 +9,33 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { parseRingingTraceSettings, type RingoverTraceSettings } from "@/lib/ringoverWebhook";
 
 const TOKEN_KEY = "setting:keyyoWebhookToken";
 const ENABLED_KEY = "setting:keyyoWebhookEnabled";
+const RINGOVER_TRACE_KEY = "setting:ringoverRingingTrace";
 
-export type KeyyoWebhookSettings = { token: string | null; enabled: boolean };
+export type KeyyoWebhookSettings = { token: string | null; enabled: boolean; ringoverTrace: RingoverTraceSettings | null };
+
+function effectiveRingoverTrace(stored: string | null): RingoverTraceSettings | null {
+  if (stored === null) {
+    return parseRingingTraceSettings(process.env.RINGOVER_RINGING_TRACE_TO ?? "", process.env.RINGOVER_RINGING_TRACE_UNTIL ?? "");
+  }
+  try {
+    const saved = JSON.parse(stored) as { destinations?: unknown; until?: unknown } | null;
+    if (typeof saved?.destinations !== "string" || typeof saved.until !== "string") return null;
+    return parseRingingTraceSettings(saved.destinations, saved.until);
+  } catch {
+    return null;
+  }
+}
 
 export async function loadKeyyoWebhookSettings(): Promise<KeyyoWebhookSettings> {
-  const rows = await prisma.azzurRoute.findMany({ where: { key: { in: [TOKEN_KEY, ENABLED_KEY] } } });
+  const rows = await prisma.azzurRoute.findMany({ where: { key: { in: [TOKEN_KEY, ENABLED_KEY, RINGOVER_TRACE_KEY] } } });
   const get = (k: string) => rows.find((r) => r.key === k)?.url ?? null;
   // KEYYO_WEBHOOK_TOKEN, when set in the environment, wins over the stored one.
   const envToken = (process.env.KEYYO_WEBHOOK_TOKEN ?? "").trim();
-  return { token: envToken || get(TOKEN_KEY), enabled: get(ENABLED_KEY) === "true" };
+  return { token: envToken || get(TOKEN_KEY), enabled: get(ENABLED_KEY) === "true", ringoverTrace: effectiveRingoverTrace(get(RINGOVER_TRACE_KEY)) };
 }
 
 async function saveSetting(key: string, url: string, by: string | null) {
@@ -36,6 +51,12 @@ export async function regenerateKeyyoToken(by: string | null): Promise<string> {
 
 export async function setKeyyoWebhookEnabled(enabled: boolean, by: string | null): Promise<void> {
   await saveSetting(ENABLED_KEY, enabled ? "true" : "false", by);
+}
+
+export async function setRingoverTrace(settings: RingoverTraceSettings | null, by: string): Promise<void> {
+  // An explicit stop overrides the environment defaults, as does an expired saved window.
+  const stored = settings ? { destinations: settings.destinations.join(","), until: settings.until } : null;
+  await saveSetting(RINGOVER_TRACE_KEY, JSON.stringify(stored), by);
 }
 
 /** Constant-time comparison, so the token cannot be guessed from response times. */

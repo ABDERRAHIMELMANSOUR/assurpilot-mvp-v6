@@ -15,7 +15,16 @@ type EventRow = {
 type Info = {
   enabled: boolean; url: string | null; tokenFromEnv: boolean; events: EventRow[];
   ringover: { ringing: string; answered: string; ended: string } | null; ringoverSigned: boolean;
+  ringoverTrace?: { destinations: string[]; until: string } | null;
   standardOverview: StandardOverview[];
+};
+
+const ACTION_MESSAGES = {
+  enable: "Notifications Keyyo activées : les appels arrivent en direct.",
+  disable: "Notifications Keyyo désactivées.",
+  regenerate: "Nouvelle URL générée.",
+  "start-ringover-trace": "Trace Ringover activée pour 30 minutes.",
+  "stop-ringover-trace": "Trace Ringover arrêtée.",
 };
 
 const TYPE_LABEL: Record<string, string> = {
@@ -41,6 +50,9 @@ export default function KeyyoWebhookCard() {
   const [busy, setBusy] = useState(false);
   const [showRaw, setShowRaw] = useState<string | null>(null);
   const [agencyFilter, setAgencyFilter] = useState<"" | "CPA" | "ALM" | "KEYYO">("");
+  const [traceDestinations, setTraceDestinations] = useState("");
+  const trace = info?.ringoverTrace;
+  const activeTrace = trace && Date.parse(trace.until) > Date.now() ? trace : null;
 
   const load = useCallback(async () => {
     try { setInfo(await fetchJson<Info>("/api/admin/keyyo/webhook")); }
@@ -50,13 +62,14 @@ export default function KeyyoWebhookCard() {
   useEffect(() => { load(); }, [load]);
   usePolling(load, 10_000);
 
-  async function act(action: "enable" | "disable" | "regenerate") {
+  async function act(action: keyof typeof ACTION_MESSAGES) {
     if (action === "regenerate" && !window.confirm("Générer une nouvelle URL ? L'ancienne cessera de fonctionner : il faudra mettre la nouvelle sur chaque ligne Keyyo et dans les webhooks Ringover.")) return;
     setBusy(true);
     try {
-      await fetchJson("/api/admin/keyyo/webhook", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action }) });
+      const body = action === "start-ringover-trace" ? { action, destinations: traceDestinations.trim() } : { action };
+      await fetchJson("/api/admin/keyyo/webhook", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       await load();
-      toast.success(action === "enable" ? "Notifications Keyyo activées : les appels arrivent en direct." : action === "disable" ? "Notifications Keyyo désactivées." : "Nouvelle URL générée.");
+      toast.success(ACTION_MESSAGES[action]);
     } catch (e) { toast.error(errorMessage(e, "Action impossible.")); }
     finally { setBusy(false); }
   }
@@ -145,10 +158,46 @@ export default function KeyyoWebhookCard() {
                   : <>facultative — mettez la clé du webhook Ringover dans la variable <span className="font-mono">RINGOVER_WEBHOOK_SECRET</span> de Vercel ; le jeton de l&apos;URL suffit sinon.</>}
               </li>
             </ol>
+            <div className="mt-3 border-t border-slate-200 pt-3">
+              <h3 className="text-xs font-semibold text-slate-700">Trace temporaire des sonneries Ringover</h3>
+              {activeTrace ? (
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <p className="text-xs text-slate-600" role="status">
+                    Numéros tracés {activeTrace.destinations.join(", ")}. Fin de la trace le{" "}
+                    {new Date(activeTrace.until).toLocaleString("fr-FR", { timeZone: "Europe/Paris", dateStyle: "short", timeStyle: "short" })}
+                    {" "}(heure de Paris).
+                  </p>
+                  <button type="button" className="btn btn-secondary text-xs" disabled={busy} onClick={() => act("stop-ringover-trace")}>
+                    Arrêter la trace
+                  </button>
+                </div>
+              ) : (
+                <form className="mt-2" onSubmit={(event) => {
+                  event.preventDefault();
+                  if (!busy && traceDestinations.trim()) void act("start-ringover-trace");
+                }}>
+                  <label htmlFor="ringover-trace-destinations" className="block text-xs text-slate-600 mb-1">
+                    Numéros Ringover appelés, séparés par des virgules
+                  </label>
+                  <div className="flex flex-wrap gap-2">
+                    <input
+                      id="ringover-trace-destinations" type="text" value={traceDestinations} autoComplete="off" disabled={busy}
+                      onChange={(event) => setTraceDestinations(event.target.value)} className="input text-xs min-w-[12rem] flex-1"
+                    />
+                    <button type="submit" className="btn btn-secondary text-xs" disabled={busy || !traceDestinations.trim()}>
+                      Activer pendant 30 min
+                    </button>
+                  </div>
+                </form>
+              )}
+              <p className="mt-2 text-[11px] text-slate-500">
+                Dans <a href="#notifications-keyyo-ringover" className="underline">Dernières notifications reçues</a>, choisissez « Toutes » puis ouvrez la ligne « Sonnerie (Ringover) » pour lire la trace.
+              </p>
+            </div>
             <StandardOverviewPanel lines={info.standardOverview} />
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 mb-1">
+          <div id="notifications-keyyo-ringover" className="flex flex-wrap items-center gap-2 mb-1">
             <p className="text-xs font-semibold text-slate-700 mr-auto">Dernières notifications reçues</p>
             <label className="text-[11px] text-slate-500" htmlFor="journal-agency">Agence</label>
             <select id="journal-agency" className="input text-xs w-44" value={agencyFilter} onChange={(e) => setAgencyFilter(e.target.value as typeof agencyFilter)}>

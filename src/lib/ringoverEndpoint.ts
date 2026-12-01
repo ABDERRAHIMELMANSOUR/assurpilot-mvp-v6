@@ -76,7 +76,7 @@ async function readBody(req: NextRequest): Promise<{ body: Record<string, unknow
 
 export async function handleRingoverWebhook(req: NextRequest, endpoint: RingoverEndpoint): Promise<NextResponse> {
   const { body, payload } = await readBody(req);
-  const settings = await loadKeyyoWebhookSettings().catch(() => ({ token: null, enabled: false }));
+  const settings = await loadKeyyoWebhookSettings().catch(() => ({ token: null, enabled: false, ringoverTrace: null }));
   const token = req.headers.get("x-ringover-token") ?? (typeof body.token === "string" ? body.token : null);
   const signingSecret = (process.env.RINGOVER_WEBHOOK_SECRET ?? "").trim() || null;
   const signed = ringoverSignatureValid(req.headers.get("x-ringover-webhook-signature"), signingSecret);
@@ -102,7 +102,7 @@ export async function handleRingoverWebhook(req: NextRequest, endpoint: Ringover
 
   const ringing = n.type === "ringing";
   const journalParams = (params: Record<string, unknown>) => endpoint === "ringing" && ringing
-    ? withRingingRoutingTrace(params, payload, STANDARD_NUMBERS, signingSecret ?? settings.token)
+    ? withRingingRoutingTrace(params, payload, STANDARD_NUMBERS, signingSecret ?? settings.token, settings.ringoverTrace)
     : params;
   const origin = ringing ? keyyoStandardOrigin(n, STANDARD_NUMBERS) : null;
   const admitted = !ringing && n.callRef ? await findAdmittedRingoverCall(n.callRef, n.eventAt) : null;

@@ -180,16 +180,33 @@ function inboundDirection(direction: string): boolean {
   return /^(in|inbound|incoming|entrant)$/i.test(direction);
 }
 
-/** Temporary, destination-scoped snapshot of routing evidence from the POST body alone. */
-export function withRingingRoutingTrace(params: Obj, payload: Obj | null, standardNumbers: ReadonlySet<string>, fingerprintKey: string | null): Obj {
-  const until = process.env.RINGOVER_RINGING_TRACE_UNTIL?.trim() ?? "";
+export type RingoverTraceSettings = { destinations: string[]; until: string };
+
+/** Only a finite future window and explicitly listed phone numbers can enable diagnostics. */
+export function parseRingingTraceSettings(destinations: string, until: string): RingoverTraceSettings | null {
+  const expiry = until.trim();
   const zonedTime = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/i;
-  if (!payload || !zonedTime.test(until) || !(Date.parse(until) > Date.now())) return params;
-  const targets = (process.env.RINGOVER_RINGING_TRACE_TO ?? "").split(",").map(normalizePhone);
+  if (!zonedTime.test(expiry) || !(Date.parse(expiry) > Date.now())) return null;
+  const entries = destinations.split(",").map((number) => number.trim()).filter(Boolean);
+  if (!entries.length || entries.some((number) => !/^\+?[\d(). \t-]+$/.test(number))) return null;
+  const normalized = [...new Set(entries.map(normalizePhone))];
+  if (normalized.some((number) => !/^\d{9,15}$/.test(number))) return null;
+  return { destinations: normalized, until: expiry };
+}
+
+/** Temporary, destination-scoped snapshot of routing evidence from the POST body alone. */
+export function withRingingRoutingTrace(
+  params: Obj,
+  payload: Obj | null,
+  standardNumbers: ReadonlySet<string>,
+  fingerprintKey: string | null,
+  settings: RingoverTraceSettings | null,
+): Obj {
+  if (!payload || !settings || !(Date.parse(settings.until) > Date.now())) return params;
   const data = ringoverData(payload);
   const event = text(payload.event, data.event, data.type).toLowerCase();
   const target = calledNumber(data);
-  if (!target || !targets.includes(target) || ringoverEventType(event) !== "ringing" || !inboundDirection(text(data.direction, data.call_direction))) {
+  if (!settings.destinations.includes(target) || ringoverEventType(event) !== "ringing" || !inboundDirection(text(data.direction, data.call_direction))) {
     return params;
   }
 
