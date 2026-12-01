@@ -183,12 +183,13 @@ function inboundDirection(direction: string): boolean {
 /** Temporary, destination-scoped snapshot of routing evidence from the POST body alone. */
 export function withRingingRoutingTrace(params: Obj, payload: Obj | null, standardNumbers: ReadonlySet<string>, fingerprintKey: string | null): Obj {
   const until = process.env.RINGOVER_RINGING_TRACE_UNTIL?.trim() ?? "";
-  const target = normalizePhone(process.env.RINGOVER_RINGING_TRACE_TO);
   const zonedTime = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/i;
-  if (!payload || !target || !zonedTime.test(until) || !(Date.parse(until) > Date.now())) return params;
+  if (!payload || !zonedTime.test(until) || !(Date.parse(until) > Date.now())) return params;
+  const targets = (process.env.RINGOVER_RINGING_TRACE_TO ?? "").split(",").map(normalizePhone);
   const data = ringoverData(payload);
   const event = text(payload.event, data.event, data.type).toLowerCase();
-  if (ringoverEventType(event) !== "ringing" || !inboundDirection(text(data.direction, data.call_direction)) || calledNumber(data) !== target) {
+  const target = calledNumber(data);
+  if (!target || !targets.includes(target) || ringoverEventType(event) !== "ringing" || !inboundDirection(text(data.direction, data.call_direction))) {
     return params;
   }
 
