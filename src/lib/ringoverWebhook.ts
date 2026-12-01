@@ -130,6 +130,123 @@ function redirectNumbers(...sources: Obj[]): string[] {
     .concat(numbersUnder(["from", "fromnumber", ...REDIRECT_KEYS], containers, ORIGIN_NUMBER_KEYS));
 }
 
+const TRACE_WRAPPERS = new Set(["data", "metadata", "meta", "customdata", "tags", "headers", "sipheaders"]);
+const TRACE_PHONE_KEYS = new Set([
+  ...REDIRECT_KEYS, "tonumber", "callee", "to", "callednumber", "originaldestination", "originaldestinationnumber",
+  "destination", "destinationnumber", "dialednumber", "originaldialednumber", "diversion", "historyinfo",
+  "pcalledpartyid", "calledpartyid",
+]);
+const TRACE_NESTED_PHONE_KEYS = new Set(["number", "from", "fromnumber", "original", "phone", "line"]);
+const TRACE_ID_KEYS = new Set(["channelid", "ivrid", "scenarioid", "groupid", "routeid", "routingid", "lineid", "trunkid"]);
+const TRACE_LABEL_KEYS = new Set(["ivrname", "scenarioname"]);
+const ROUTING_KEY = /redirect|forward|divers|historyinfo|(^|x)ivr|svi|rout(e|ing)|line|called|callee|dialed|destination|transfer|trunk|scenario|group/;
+const PRIVATE_KEY = /token|secret|auth|password|signature|email|recording|contact|cookie|apikey/;
+
+function tracePhone(raw: string, visibleNumbers: ReadonlySet<string>): string | undefined {
+  const matches = /^\+?[\d(). \t-]+$/.test(raw)
+    ? [raw] : Array.from(raw.matchAll(/(?:sips?|tel):(\+?[\d().-]+)(?=[@;>,\s]|$)/gi), (m) => m[1]);
+  const numbers = [...new Set(matches.map(normalizePhone).filter((n) => /^\d{9,15}$/.test(n)))];
+  // Store full numbers only for the four known standards and the test destination.
+  return numbers.slice(0, 3).map((n) => visibleNumbers.has(n) ? n : "…" + n.slice(-4)).join(" / ") || undefined;
+}
+
+function traceValue(key: string, value: unknown, nested: boolean, visibleNumbers: ReadonlySet<string>, fingerprintKey: string | null): string | boolean | undefined {
+  if (key === "isivr" && typeof value === "boolean") return value;
+  if (typeof value !== "string" && typeof value !== "number") return undefined;
+  if (typeof value === "number" && !Number.isSafeInteger(value)) return undefined;
+  const raw = String(value).trim().slice(0, 512);
+  if (key === "isivr" && /^(true|false|[01])$/i.test(raw)) return /^(true|1)$/i.test(raw);
+  if (TRACE_ID_KEYS.has(key) || (nested && key === "id")) {
+    return /^(?:\d{1,24}|[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12})$/i.test(raw) ? raw : undefined;
+  }
+  if (TRACE_LABEL_KEYS.has(key) && fingerprintKey && typeof value === "string" && raw) {
+    // Compare provider labels across calls without retaining their free text.
+    return "empreinte:" + createHmac("sha256", fingerprintKey)
+      .update("ringover:trace-label:" + key + ":" + raw).digest("hex").slice(0, 16);
+  }
+  if (TRACE_PHONE_KEYS.has(key) || (nested && TRACE_NESTED_PHONE_KEYS.has(key))) return tracePhone(raw, visibleNumbers);
+  return undefined;
+}
+
+function calledNumber(data: Obj): string {
+  return normalizePhone(text(data.to_number, data.callee, data.to, data.called_number));
+}
+
+function ringoverData(body: Obj): Obj {
+  return isObj(body.data) ? { ...body, ...body.data } : body;
+}
+
+function inboundDirection(direction: string): boolean {
+  return /^(in|inbound|incoming|entrant)$/i.test(direction);
+}
+
+/** Temporary, destination-scoped snapshot of routing evidence from the POST body alone. */
+export function withRingingRoutingTrace(params: Obj, payload: Obj | null, standardNumbers: ReadonlySet<string>, fingerprintKey: string | null): Obj {
+  const until = process.env.RINGOVER_RINGING_TRACE_UNTIL?.trim() ?? "";
+  const target = normalizePhone(process.env.RINGOVER_RINGING_TRACE_TO);
+  const zonedTime = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/i;
+  if (!payload || !target || !zonedTime.test(until) || !(Date.parse(until) > Date.now())) return params;
+  const data = ringoverData(payload);
+  const event = text(payload.event, data.event, data.type).toLowerCase();
+  if (ringoverEventType(event) !== "ringing" || !inboundDirection(text(data.direction, data.call_direction)) || calledNumber(data) !== target) {
+    return params;
+  }
+
+  const values: Record<string, string | boolean> = {};
+  const paths: string[] = [];
+  const trace = { valeurs: values, chemins: paths, tronquee: true as true | undefined };
+  const journal = { ...params, trace_routage_ringover: trace };
+  // recordKeyyoEvent truncates at 2,000 characters. Reserve space for all journal fields.
+  if (JSON.stringify(journal).length > 2000) return params;
+  const visibleNumbers = new Set([...standardNumbers, target]);
+  let truncated = false;
+  let budgetReached = false;
+
+  function visit(value: unknown, name: string, path: string, nested: boolean, depth: number): void {
+    if (budgetReached) return;
+    const key = name.replace(/[^a-z0-9]/gi, "").toLowerCase();
+    if (PRIVATE_KEY.test(key) || path.length > 96) return;
+    const routing = ROUTING_KEY.test(key) || TRACE_PHONE_KEYS.has(key) || TRACE_ID_KEYS.has(key);
+    const wrapper = TRACE_WRAPPERS.has(key);
+    const eligible = routing || key === "isivr" || (nested && (TRACE_NESTED_PHONE_KEYS.has(key) || key === "id"));
+
+    if (eligible) {
+      const scalar = traceValue(key, value, nested, visibleNumbers, fingerprintKey);
+      if (scalar === undefined) paths.push(path);
+      else values[path] = scalar;
+      if (JSON.stringify(journal).length > 2000) {
+        if (scalar === undefined) paths.pop();
+        else delete values[path];
+        budgetReached = true;
+        truncated = true;
+        return;
+      }
+    }
+    if (!routing && !wrapper) return;
+    if (depth === 0) {
+      if (isObj(value) || Array.isArray(value)) truncated = true;
+      return;
+    }
+    if (Array.isArray(value)) {
+      if (value.length > 3) truncated = true;
+      value.slice(0, 3).forEach((item, index) => visit(item, name, path + "[" + index + "]", nested, depth - 1));
+    } else if (isObj(value)) {
+      scan(value, path + ".", nested || routing, depth - 1);
+    }
+  }
+
+  function scan(object: Obj, prefix: string, nested: boolean, depth: number): void {
+    for (const name of Object.keys(object)) {
+      if (budgetReached) break;
+      if (/^[a-z][a-z0-9_-]{0,39}$/i.test(name) && !/\d{5}/.test(name)) visit(object[name], name, prefix + name, nested, depth);
+    }
+  }
+
+  scan(payload, "", false, 4);
+  if (!truncated) trace.tronquee = undefined;
+  return journal;
+}
+
 export type KeyyoOrigin = {
   /** The Keyyo standard line the call came from (national form). */
   line: string;
@@ -169,25 +286,29 @@ const RINGOVER_EVENTS: Record<string, KeyyoEventType> = {
   ringing: "ringing", answered: "answered", hangup: "ended", hungup: "ended", ended: "ended", missed: "ended", voicemail: "ended",
 };
 
+function ringoverEventType(event: string): KeyyoEventType {
+  return RINGOVER_EVENTS[event] ?? (event ? eventType(event) : "unknown");
+}
+
 /**
  * Reads one Ringover webhook. `endpoint` is the URL it came on (/ringing, /answered or /ended); the
  * payload's own "event" wins when it names a call event (a "missed" sent to /ended…).
  */
 export function parseRingoverPayload(body: Obj, endpoint: RingoverEndpoint): RingoverNotification {
-  const data: Obj = isObj(body.data) ? { ...body, ...body.data } : { ...body };
+  const data = ringoverData(body);
   const user: Obj = isObj(data.user) ? data.user : {};
   const ivr: Obj = isObj(data.ivr_data) ? data.ivr_data : isObj(data.ivr) ? data.ivr : {};
 
   const rawEvent = text(body.event, data.event, data.type).toLowerCase();
-  const type: KeyyoEventType = RINGOVER_EVENTS[rawEvent] ?? (rawEvent ? eventType(rawEvent) : "unknown");
+  const type = ringoverEventType(rawEvent);
   const effective: KeyyoEventType = type === "unknown" ? (endpoint === "ringing" ? "ringing" : endpoint === "answered" ? "answered" : "ended") : type;
   const missed = rawEvent === "missed" || rawEvent === "voicemail";
 
   const dir = text(data.direction, data.call_direction).toLowerCase();
-  const direction = /^(in|inbound|incoming|entrant)$/.test(dir) ? "incoming" : /^(out|outbound|outgoing|sortant)$/.test(dir) ? "outgoing" : "unknown";
+  const direction = inboundDirection(dir) ? "incoming" : /^(out|outbound|outgoing|sortant)$/.test(dir) ? "outgoing" : "unknown";
   const inbound = direction === "incoming";
   const from = normalizePhone(text(data.from_number, data.caller, data.from, data.caller_number));
-  const to = normalizePhone(text(data.to_number, data.callee, data.to, data.called_number));
+  const to = calledNumber(data);
   const anonymous = data.is_anonymous === true || data.is_anonymous === "true";
   // The customer: the caller of an inbound call (nothing else is processed).
   const customer = anonymous || !inbound ? "" : from;

@@ -26,7 +26,7 @@ import { LINE_ROUTES, normalizePhone } from "@/lib/phone";
 import { entityOfTeamName } from "@/lib/entity";
 import { loadStandardLines } from "@/lib/keyyoStandard";
 import { applyKeyyoNotification, findAdmittedRingoverCall, type ApplyResult } from "@/lib/keyyoCalls";
-import { keyyoStandardOrigin, parseRingoverPayload, ringoverSignatureValid, type RingoverEndpoint } from "@/lib/ringoverWebhook";
+import { keyyoStandardOrigin, parseRingoverPayload, ringoverSignatureValid, withRingingRoutingTrace, type RingoverEndpoint } from "@/lib/ringoverWebhook";
 import {
   loadKeyyoWebhookSettings, loadRingoverUserMap, recordKeyyoEvent, saveRingoverUser, tokenMatches,
 } from "@/lib/keyyoStore";
@@ -48,9 +48,10 @@ async function loadAdviserPhones() {
   return out;
 }
 
-async function readBody(req: NextRequest): Promise<Record<string, unknown>> {
+async function readBody(req: NextRequest): Promise<{ body: Record<string, unknown>; payload: Record<string, unknown> | null }> {
   const out: Record<string, unknown> = Object.fromEntries(req.nextUrl.searchParams.entries());
-  if (req.method !== "POST") return out;
+  let payload: Record<string, unknown> | null = null;
+  if (req.method !== "POST") return { body: out, payload };
   try {
     const raw = await req.text();
     const type = req.headers.get("content-type") ?? "";
@@ -60,21 +61,25 @@ async function readBody(req: NextRequest): Promise<Record<string, unknown>> {
       const json = raw.replace(/"(?:[^"\\]|\\.)*"(?:\s*:\s*\d{16,}(?=\s*[,}]))?/g, (token) =>
         token.replace(/^("(?:call_id|callid|session_id)"\s*:\s*)(\d+)$/, '$1"$2"'));
       const body = JSON.parse(json);
-      if (body && typeof body === "object" && !Array.isArray(body)) Object.assign(out, body);
+      if (body && typeof body === "object" && !Array.isArray(body)) {
+        payload = body;
+        Object.assign(out, body);
+      }
     } else {
       for (const [k, v] of new URLSearchParams(raw)) out[k] = v;
     }
   } catch {
     // Unreadable body: the query string alone is used.
   }
-  return out;
+  return { body: out, payload };
 }
 
 export async function handleRingoverWebhook(req: NextRequest, endpoint: RingoverEndpoint): Promise<NextResponse> {
-  const body = await readBody(req);
+  const { body, payload } = await readBody(req);
   const settings = await loadKeyyoWebhookSettings().catch(() => ({ token: null, enabled: false }));
   const token = req.headers.get("x-ringover-token") ?? (typeof body.token === "string" ? body.token : null);
-  const signed = ringoverSignatureValid(req.headers.get("x-ringover-webhook-signature"), (process.env.RINGOVER_WEBHOOK_SECRET ?? "").trim() || null);
+  const signingSecret = (process.env.RINGOVER_WEBHOOK_SECRET ?? "").trim() || null;
+  const signed = ringoverSignatureValid(req.headers.get("x-ringover-webhook-signature"), signingSecret);
   if (!signed && !tokenMatches(token, settings.token)) {
     console.warn(`[ringover] ${endpoint} refusé : jeton ou signature absent ou invalide`);
     return NextResponse.json({ ok: false, error: "unauthorized" }, { status: 401 });
@@ -96,6 +101,9 @@ export async function handleRingoverWebhook(req: NextRequest, endpoint: Ringover
   }
 
   const ringing = n.type === "ringing";
+  const journalParams = (params: Record<string, unknown>) => endpoint === "ringing" && ringing
+    ? withRingingRoutingTrace(params, payload, STANDARD_NUMBERS, signingSecret ?? settings.token)
+    : params;
   const origin = ringing ? keyyoStandardOrigin(n, STANDARD_NUMBERS) : null;
   const admitted = !ringing && n.callRef ? await findAdmittedRingoverCall(n.callRef, n.eventAt) : null;
   const standardNumber = origin?.line ?? admitted?.standardLine;
@@ -116,7 +124,7 @@ export async function handleRingoverWebhook(req: NextRequest, endpoint: Ringover
     console.log(`[ringover] ${endpoint} ${n.rawType} ${n.callRef ?? "-"} : ${outcome}`);
     await recordKeyyoEvent({
       type: `ringover:${n.rawType}`, callRef: n.callRef, customer: n.customer, called: n.called,
-      adviserId: null, adviserName: null, callId: null, outcome, params: kept,
+      adviserId: null, adviserName: null, callId: null, outcome, params: journalParams(kept),
     });
     return NextResponse.json({ ok: true, ignored: true, outcome });
   }
@@ -187,7 +195,7 @@ export async function handleRingoverWebhook(req: NextRequest, endpoint: Ringover
     type: `ringover:${n.rawType}`, callRef: n.callRef, customer: n.customer, called: n.called,
     standardLine: standardNumber, standardLabel: line?.label ?? null, agency: n.preferAgency,
     adviserId: result.adviserId, adviserName: result.adviserName, callId: result.callId, outcome: result.outcome,
-    params: { ...kept, conseiller: result.adviserName },
+    params: journalParams({ ...kept, conseiller: result.adviserName }),
   });
   console.log(`[ringover] ${endpoint} ${n.rawType} entrant ${n.callRef ?? "-"} conseiller=${n.called || "-"} client=${n.customer || "(masqué)"} heure=${kept.heure ?? "-"} -> ${result.adviserName ?? "-"} : ${result.outcome}`);
   return NextResponse.json({ ok: true, outcome: result.outcome, callId: result.callId });
