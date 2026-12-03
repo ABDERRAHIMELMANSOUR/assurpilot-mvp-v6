@@ -44,6 +44,7 @@ type Message = {
   status: string;
   errorTitle: string | null;
   createdAt: string;
+  media: { url: string; mime: string; filename: string | null } | null;
 };
 
 type Detail = {
@@ -76,6 +77,48 @@ function formatTime(iso: string): string {
     : d.toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit" }) + " " +
         d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
 }
+
+/** A received image, voice message, video, document or sticker (served after a scope check). */
+function MediaView({ m }: { m: Message }) {
+  const [failed, setFailed] = useState(false);
+  if (!m.media) return null;
+  const { url, filename } = m.media;
+  if (failed) {
+    return (
+      <a href={url} target="_blank" rel="noreferrer" className="text-xs text-rose-600 underline">
+        Fichier non affichable (trop lourd ou expiré chez Meta) : voir le détail
+      </a>
+    );
+  }
+  if (m.type === "image" || m.type === "sticker") {
+    return (
+      <a href={url} target="_blank" rel="noreferrer" title="Ouvrir en grand">
+        {/* eslint-disable-next-line @next/next/no-img-element -- private, auth-checked file */}
+        <img
+          src={url}
+          alt={m.type === "sticker" ? "Sticker" : "Image reçue"}
+          loading="lazy"
+          onError={() => setFailed(true)}
+          className={`rounded-lg ${m.type === "sticker" ? "max-h-32" : "max-h-64"} max-w-full object-contain bg-white`}
+        />
+      </a>
+    );
+  }
+  if (m.type === "audio") {
+    return <audio controls preload="none" src={url} onError={() => setFailed(true)} className="max-w-full w-64" />;
+  }
+  if (m.type === "video") {
+    return <video controls preload="metadata" src={url} onError={() => setFailed(true)} className="rounded-lg max-h-64 max-w-full" />;
+  }
+  return (
+    <a href={url} className="inline-flex items-center gap-1 text-sm text-brand-700 underline break-all">
+      📎 {filename || "Document"} (télécharger)
+    </a>
+  );
+}
+
+/** "[Image]", "[Message vocal]"...: placeholder bodies, not shown next to the media itself. */
+const isPlaceholder = (body: string) => /^\[[^\]]*\]$/.test(body.trim());
 
 function StatusMark({ status }: { status: string }) {
   const cls =
@@ -319,7 +362,8 @@ export default function WhatsAppInbox({ mode }: { mode: Mode }) {
                       }`}
                     >
                       {m.templateName && <p className="text-[11px] font-semibold text-emerald-700 mb-0.5">Modèle {m.templateName}</p>}
-                      <p className="text-slate-800">{m.body}</p>
+                      {m.media && <div className="mb-1"><MediaView m={m} /></div>}
+                      {!(m.media && isPlaceholder(m.body)) && <p className="text-slate-800">{m.body}</p>}
                       <p className="text-[11px] text-slate-400 text-right mt-0.5">
                         {formatTime(m.createdAt)}
                         {m.direction === "OUT" && <StatusMark status={m.status} />}

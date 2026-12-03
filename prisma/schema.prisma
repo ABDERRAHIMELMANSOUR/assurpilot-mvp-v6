@@ -340,6 +340,11 @@ model WaMessage {
   sentById         String?
   createdAt        DateTime  @default(now())
   statusAt         DateTime?
+  // Received image / audio / video / document / sticker: Meta's media id, MIME type and
+  // file name. The file itself is kept in wa_media (src/lib/whatsapp/media.ts).
+  mediaId          String?
+  mediaMime        String?
+  mediaFilename    String?
 
   conversation WaConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
 
@@ -362,6 +367,20 @@ model WaSwitchLog {
 
 // WhatsApp dispatching, per adviser — separate from the call settings on purpose.
 // No row = not in the dispatch (opt-in). lastAssignedAt drives the turn-by-turn order.
+/// A received WhatsApp file, downloaded from Meta (which keeps it about 30 days) and
+/// served by /api/whatsapp/media/:messageId to those who may see the conversation.
+/// `data` is null when it could not be kept (`error` says why, e.g. too large).
+model WaMedia {
+  messageId String   @id
+  mime      String   @default("")
+  size      Int      @default(0)
+  data      Bytes?
+  error     String?
+  createdAt DateTime @default(now())
+
+  @@map("wa_media")
+}
+
 model WaDispatch {
   userId         String    @id
   isActive       Boolean   @default(false)

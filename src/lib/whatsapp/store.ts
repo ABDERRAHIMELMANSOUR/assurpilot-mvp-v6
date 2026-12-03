@@ -14,6 +14,7 @@ import { prisma } from "@/lib/prisma";
 import { normalizePhone } from "@/lib/phone";
 import { slotForPhoneNumberId } from "@/lib/whatsapp/config";
 import { nextStatus, preview } from "@/lib/whatsapp/rules";
+import { inboundMedia } from "@/lib/whatsapp/media";
 import { loadDispatchEnabled, lockDispatch, pickDispatchOwner } from "@/lib/whatsapp/dispatch";
 
 // ─── Webhook payload (the parts we read) ─────────────────────────────────────
@@ -24,9 +25,11 @@ type WaInbound = {
   timestamp?: string;
   type?: string;
   text?: { body?: string };
-  image?: { caption?: string };
-  video?: { caption?: string };
-  document?: { caption?: string; filename?: string };
+  image?: { id?: string; mime_type?: string; caption?: string };
+  video?: { id?: string; mime_type?: string; caption?: string };
+  audio?: { id?: string; mime_type?: string; voice?: boolean };
+  sticker?: { id?: string; mime_type?: string };
+  document?: { id?: string; mime_type?: string; caption?: string; filename?: string };
   button?: { text?: string };
   interactive?: { button_reply?: { title?: string }; list_reply?: { title?: string } };
   reaction?: { emoji?: string };
@@ -49,7 +52,14 @@ export type WaWebhookPayload = {
   entry?: { id?: string; changes?: { field?: string; value?: WaValue }[] }[];
 };
 
-export type IngestReport = { messages: number; duplicates: number; statuses: number; ignored: number };
+export type IngestReport = {
+  messages: number;
+  duplicates: number;
+  statuses: number;
+  ignored: number;
+  /** Ids of the new messages that carry a file to download (src/lib/whatsapp/media.ts). */
+  media: string[];
+};
 
 /** Readable text for any inbound message type. */
 export function inboundText(m: WaInbound): string {
@@ -139,18 +149,24 @@ export async function conversationFor(waId: string, clientName = "") {
   }
 }
 
-async function ingestInbound(phoneNumberId: string, m: WaInbound, contacts: WaContact[]): Promise<"new" | "duplicate" | "ignored"> {
+async function ingestInbound(
+  phoneNumberId: string,
+  m: WaInbound,
+  contacts: WaContact[]
+): Promise<{ result: "new" | "duplicate" | "ignored"; mediaMessageId?: string }> {
   const waId = cleanWaId(m.from);
-  if (!waId || !m.id) return "ignored";
-  if (await prisma.waMessage.findUnique({ where: { waMessageId: m.id }, select: { id: true } })) return "duplicate";
+  if (!waId || !m.id) return { result: "ignored" };
+  if (await prisma.waMessage.findUnique({ where: { waMessageId: m.id }, select: { id: true } })) return { result: "duplicate" };
 
   const name = contacts.find((c) => cleanWaId(c.wa_id) === waId)?.profile?.name ?? "";
   const conv = await conversationFor(waId, name);
   const at = tsToDate(m.timestamp);
   const body = inboundText(m);
+  const media = inboundMedia(m);
 
+  let createdId: string;
   try {
-    await prisma.waMessage.create({
+    const created = await prisma.waMessage.create({
       data: {
         conversationId: conv.id,
         direction: "IN",
@@ -160,10 +176,13 @@ async function ingestInbound(phoneNumberId: string, m: WaInbound, contacts: WaCo
         phoneNumberId,
         status: "received",
         createdAt: at,
+        ...(media ? { mediaId: media.id, mediaMime: media.mime, mediaFilename: media.filename } : {}),
       },
+      select: { id: true },
     });
+    createdId = created.id;
   } catch (error) {
-    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") return "duplicate";
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") return { result: "duplicate" };
     throw error;
   }
 
@@ -179,7 +198,7 @@ async function ingestInbound(phoneNumberId: string, m: WaInbound, contacts: WaCo
       ...(!conv.lastMessagePreview || at >= conv.lastMessageAt ? { lastMessageAt: at, lastMessagePreview: preview(body) } : {}),
     },
   });
-  return "new";
+  return { result: "new", mediaMessageId: media ? createdId : undefined };
 }
 
 async function ingestStatus(s: WaStatus): Promise<boolean> {
@@ -204,7 +223,7 @@ async function ingestStatus(s: WaStatus): Promise<boolean> {
 
 /** Processes one webhook body. Events for a business number that is not ours are ignored. */
 export async function ingestWebhook(payload: WaWebhookPayload): Promise<IngestReport> {
-  const report: IngestReport = { messages: 0, duplicates: 0, statuses: 0, ignored: 0 };
+  const report: IngestReport = { messages: 0, duplicates: 0, statuses: 0, ignored: 0, media: [] };
   if (payload.object !== "whatsapp_business_account") return report;
 
   for (const entry of payload.entry ?? []) {
@@ -217,7 +236,8 @@ export async function ingestWebhook(payload: WaWebhookPayload): Promise<IngestRe
         continue;
       }
       for (const m of value.messages ?? []) {
-        const r = await ingestInbound(phoneNumberId, m, value.contacts ?? []);
+        const { result: r, mediaMessageId } = await ingestInbound(phoneNumberId, m, value.contacts ?? []);
+        if (mediaMessageId) report.media.push(mediaMessageId);
         if (r === "new") report.messages++;
         else if (r === "duplicate") report.duplicates++;
         else report.ignored++;

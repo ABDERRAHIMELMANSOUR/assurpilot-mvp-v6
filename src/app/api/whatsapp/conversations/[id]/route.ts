@@ -31,7 +31,7 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
         select: {
           id: true, direction: true, type: true, body: true, templateName: true,
           status: true, errorCode: true, errorTitle: true, createdAt: true, statusAt: true,
-          phoneNumberId: true, sentById: true,
+          phoneNumberId: true, sentById: true, mediaId: true, mediaMime: true, mediaFilename: true,
         },
       }),
       activeNumber(),
@@ -51,7 +51,11 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
         owner: conv.owner ? { id: conv.owner.id, nom: conv.owner.nom, prenom: conv.owner.prenom } : null,
         lastInboundAt: conv.lastInboundAt,
       },
-      messages: messages.reverse(),
+      // The media id stays on the server: the browser gets /api/whatsapp/media/:id.
+      messages: messages.reverse().map(({ mediaId, mediaMime, mediaFilename, ...m }) => ({
+        ...m,
+        media: mediaId ? { url: `/api/whatsapp/media/${m.id}`, mime: mediaMime ?? "", filename: mediaFilename } : null,
+      })),
       activeNumber: { slot: number.slot, label: number.label, displayNumber: number.displayNumber },
       window: { open: window.open, closesAt: window.closesAt },
       canReply: canReply(user, conv),

@@ -1156,6 +1156,12 @@ Conversations WhatsApp avec les clients, dans l'application (`src/lib/whatsapp/`
   activé servi il y a le plus longtemps ; personne d'activé : file « Non attribuées ». Rien n'est attribué à
   un conseiller désactivé. Indépendant des réglages d'appels (`AdvisorCallSettings`). Désactivé : règle
   ci-dessus (premier conseiller en appel, sinon la file).
+- **Images, vocaux, vidéos, documents reçus** (`src/lib/whatsapp/media.ts`) : le webhook garde l'id du
+  média ; le fichier est téléchargé chez Meta juste après (`waitUntil`), sinon à la première ouverture, et
+  stocké dans `wa_media` (Meta le supprime après ~30 jours). `GET /api/whatsapp/media/:messageId` ne le sert
+  qu'à qui voit la conversation (404 sinon). Affichage : image, lecteur audio, lecteur vidéo, lien de
+  téléchargement pour les documents (jamais affichés dans la page). Limite : 4 Mo par fichier (réponse
+  Vercel plafonnée à 4,5 Mo) ; au-delà, « trop volumineux ».
 - **Fenêtre de 24 h** (`src/lib/whatsapp/rules.ts`) : texte libre seulement dans les 24 h qui suivent le
   dernier message du client **sur le numéro qui envoie** ; sinon un modèle (`alm_confirmation_demande`,
   `alm_appel_sans_reponse`, `alm_appel_manque`). La route d'envoi refuse un texte hors fenêtre (409).
@@ -1168,8 +1174,8 @@ Conversations WhatsApp avec les clients, dans l'application (`src/lib/whatsapp/`
 - **Numéro principal / backup** (`/admin/whatsapp/config`, administrateur seul) : les deux numéros sont
   définis par variables d'environnement ; la bascule choisit le numéro d'envoi et est journalisée
   (`wa_switch_log`). Les deux numéros continuent de recevoir.
-- **Tables** : `wa_conversations`, `wa_messages`, `wa_switch_log`, `wa_dispatch` (+ colonne
-  `wa_conversations.initiatedById`) — créées par l'application au premier usage ; sinon
+- **Tables** : `wa_conversations`, `wa_messages`, `wa_switch_log`, `wa_dispatch`, `wa_media` (+ colonnes
+  `wa_conversations.initiatedById`, `wa_messages.mediaId/mediaMime/mediaFilename`) — créées par l'application au premier usage ; sinon
   `prisma/sql/011-whatsapp.sql` puis `prisma/sql/012-whatsapp-dispatch.sql`.
 - **Variables** : voir la section WhatsApp de `.env.example`.
 

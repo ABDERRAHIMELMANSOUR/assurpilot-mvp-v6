@@ -89,6 +89,20 @@ BEGIN
     CONSTRAINT "wa_dispatch_pkey" PRIMARY KEY ("userId")
   );
   ALTER TABLE public."wa_dispatch" ENABLE ROW LEVEL SECURITY;
+  -- Received images, voice messages, videos and documents.
+  ALTER TABLE public."wa_messages" ADD COLUMN IF NOT EXISTS "mediaId" TEXT;
+  ALTER TABLE public."wa_messages" ADD COLUMN IF NOT EXISTS "mediaMime" TEXT;
+  ALTER TABLE public."wa_messages" ADD COLUMN IF NOT EXISTS "mediaFilename" TEXT;
+  CREATE TABLE IF NOT EXISTS public."wa_media" (
+    "messageId" TEXT NOT NULL,
+    "mime" TEXT NOT NULL DEFAULT '',
+    "size" INTEGER NOT NULL DEFAULT 0,
+    "data" BYTEA,
+    "error" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "wa_media_pkey" PRIMARY KEY ("messageId")
+  );
+  ALTER TABLE public."wa_media" ENABLE ROW LEVEL SECURITY;
 END
 $whatsapp$`;
 
