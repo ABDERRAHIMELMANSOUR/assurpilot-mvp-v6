@@ -84,6 +84,7 @@ export default function Sidebar() {
             <NavLink href="/superviseur/mes-appels" label="Mes appels" />
             <NavLink href="/superviseur/appels"     label="Appels équipe" />
             <NavLink href="/superviseur/whatsapp"   label="WhatsApp équipe" />
+            <NavLink href="/superviseur/whatsapp/dispatching" label="Dispatching WhatsApp" />
             <SectionLabel label="Équipe" />
             <NavLink href="/superviseur/equipe"   label="Mon équipe" />
             <NavLink href="/superviseur/activite" label="Activité" />
@@ -119,6 +120,7 @@ export default function Sidebar() {
             <NavLink href="/admin/resultats" label="Résultats d'appel" />
             <NavLink href="/admin/keyyo"     label="Config. Keyyo" />
             <NavLink href="/admin/whatsapp/config" label="Config. WhatsApp" />
+            <NavLink href="/admin/whatsapp/dispatching" label="Dispatching WhatsApp" />
             <NavLink href="/admin/azzur"     label="Intégration AZZUR (Santé)" />
             <NavLink href="/admin/proassur"  label="Intégration ProAssur (Auto)" />
 

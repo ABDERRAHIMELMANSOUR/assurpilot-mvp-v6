@@ -11,6 +11,8 @@
 //          WHATSAPP_APP_SECRET). Meta retries anything that is not a 2xx, and a
 //          message delivered twice is stored once (unique Meta id).
 import { NextResponse } from "next/server";
+import { waitUntil } from "@vercel/functions";
+import { fetchMediaBatch } from "@/lib/whatsapp/media";
 import type { NextRequest } from "next/server";
 import { timingSafeEqual } from "node:crypto";
 import { appSecret, verifyToken } from "@/lib/whatsapp/config";
@@ -61,8 +63,10 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const report = await withWhatsAppTables(() => ingestWebhook(payload));
+    const { media, ...report } = await withWhatsAppTables(() => ingestWebhook(payload));
     if (report.ignored) console.info("[whatsapp] webhook:", report);
+    // Images, voice messages...: downloaded after Meta has its answer (Meta wants one fast).
+    if (media.length) waitUntil(fetchMediaBatch(media));
     return NextResponse.json({ ok: true, ...report });
   } catch (error) {
     // A 5xx makes Meta retry later, which is what we want on a database hiccup.

@@ -296,6 +296,9 @@ model WaConversation {
   ownerUserId              String?
   assignedAt               DateTime?
   assignedById             String?
+  // Who started the conversation from the app ("Nouvelle conversation"); null when the
+  // client wrote first. A conseiller keeps seeing a conversation they initiated.
+  initiatedById            String?
   // The 24-hour customer-service window: last message FROM the client, and the
   // business number it was written to (the window is per business number).
   lastInboundAt            DateTime?
@@ -309,6 +312,7 @@ model WaConversation {
   messages WaMessage[]
 
   @@index([ownerUserId, lastMessageAt])
+  @@index([initiatedById])
   @@index([lastMessageAt])
   @@index([clientPhone])
   @@map("wa_conversations")
@@ -336,6 +340,11 @@ model WaMessage {
   sentById         String?
   createdAt        DateTime  @default(now())
   statusAt         DateTime?
+  // Received image / audio / video / document / sticker: Meta's media id, MIME type and
+  // file name. The file itself is kept in wa_media (src/lib/whatsapp/media.ts).
+  mediaId          String?
+  mediaMime        String?
+  mediaFilename    String?
 
   conversation WaConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
 
@@ -354,4 +363,30 @@ model WaSwitchLog {
 
   @@index([createdAt])
   @@map("wa_switch_log")
+}
+
+// WhatsApp dispatching, per adviser — separate from the call settings on purpose.
+// No row = not in the dispatch (opt-in). lastAssignedAt drives the turn-by-turn order.
+/// A received WhatsApp file, downloaded from Meta (which keeps it about 30 days) and
+/// served by /api/whatsapp/media/:messageId to those who may see the conversation.
+/// `data` is null when it could not be kept (`error` says why, e.g. too large).
+model WaMedia {
+  messageId String   @id
+  mime      String   @default("")
+  size      Int      @default(0)
+  data      Bytes?
+  error     String?
+  createdAt DateTime @default(now())
+
+  @@map("wa_media")
+}
+
+model WaDispatch {
+  userId         String    @id
+  isActive       Boolean   @default(false)
+  lastAssignedAt DateTime?
+  updatedAt      DateTime  @default(now())
+  updatedById    String?
+
+  @@map("wa_dispatch")
 }

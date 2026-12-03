@@ -7,11 +7,15 @@
 // FIRST adviser who had their number on a call (the same person the
 // "Déjà contacté par" badge names). A number nobody has called from goes to the
 // unassigned queue, which only administrators see, until someone assigns it.
+// When the WhatsApp dispatching is on, src/lib/whatsapp/dispatch.ts decides
+// instead (that adviser if they are active, otherwise in turn).
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { normalizePhone } from "@/lib/phone";
 import { slotForPhoneNumberId } from "@/lib/whatsapp/config";
 import { nextStatus, preview } from "@/lib/whatsapp/rules";
+import { inboundMedia } from "@/lib/whatsapp/media";
+import { loadDispatchEnabled, lockDispatch, pickDispatchOwner } from "@/lib/whatsapp/dispatch";
 
 // ─── Webhook payload (the parts we read) ─────────────────────────────────────
 type WaContact = { wa_id?: string; profile?: { name?: string } };
@@ -21,9 +25,11 @@ type WaInbound = {
   timestamp?: string;
   type?: string;
   text?: { body?: string };
-  image?: { caption?: string };
-  video?: { caption?: string };
-  document?: { caption?: string; filename?: string };
+  image?: { id?: string; mime_type?: string; caption?: string };
+  video?: { id?: string; mime_type?: string; caption?: string };
+  audio?: { id?: string; mime_type?: string; voice?: boolean };
+  sticker?: { id?: string; mime_type?: string };
+  document?: { id?: string; mime_type?: string; caption?: string; filename?: string };
   button?: { text?: string };
   interactive?: { button_reply?: { title?: string }; list_reply?: { title?: string } };
   reaction?: { emoji?: string };
@@ -46,7 +52,14 @@ export type WaWebhookPayload = {
   entry?: { id?: string; changes?: { field?: string; value?: WaValue }[] }[];
 };
 
-export type IngestReport = { messages: number; duplicates: number; statuses: number; ignored: number };
+export type IngestReport = {
+  messages: number;
+  duplicates: number;
+  statuses: number;
+  ignored: number;
+  /** Ids of the new messages that carry a file to download (src/lib/whatsapp/media.ts). */
+  media: string[];
+};
 
 /** Readable text for any inbound message type. */
 export function inboundText(m: WaInbound): string {
@@ -99,15 +112,33 @@ export async function findOwnerForPhone(nationalPhone: string): Promise<string |
   return hit?.assignedUserId ?? null;
 }
 
-/** Finds or creates the conversation for a client number. */
+/**
+ * Finds or creates the conversation for a client number. A new one goes to the
+ * adviser chosen by the WhatsApp dispatching when it is on
+ * (src/lib/whatsapp/dispatch.ts), otherwise to the first adviser who had this
+ * number on a call, otherwise to the admin queue.
+ */
 export async function conversationFor(waId: string, clientName = "") {
   const existing = await prisma.waConversation.findUnique({ where: { waId } });
   if (existing) return existing;
   const clientPhone = normalizePhone(waId);
-  const ownerUserId = await findOwnerForPhone(clientPhone);
+  const historyOwner = await findOwnerForPhone(clientPhone);
   try {
+    if (await loadDispatchEnabled()) {
+      return await prisma.$transaction(async (tx) => {
+        await lockDispatch(tx);
+        // Another webhook for the same client may have created it while we waited.
+        const again = await tx.waConversation.findUnique({ where: { waId } });
+        if (again) return again;
+        const pick = await pickDispatchOwner(tx, historyOwner);
+        console.info(`[whatsapp] dispatch: new conversation -> ${pick.reason}`);
+        return tx.waConversation.create({
+          data: { waId, clientPhone, clientName, ownerUserId: pick.userId, assignedAt: pick.userId ? new Date() : null },
+        });
+      });
+    }
     return await prisma.waConversation.create({
-      data: { waId, clientPhone, clientName, ownerUserId, assignedAt: ownerUserId ? new Date() : null },
+      data: { waId, clientPhone, clientName, ownerUserId: historyOwner, assignedAt: historyOwner ? new Date() : null },
     });
   } catch (error) {
     // Two webhooks for the same new client at once: the other one created it.
@@ -118,18 +149,24 @@ export async function conversationFor(waId: string, clientName = "") {
   }
 }
 
-async function ingestInbound(phoneNumberId: string, m: WaInbound, contacts: WaContact[]): Promise<"new" | "duplicate" | "ignored"> {
+async function ingestInbound(
+  phoneNumberId: string,
+  m: WaInbound,
+  contacts: WaContact[]
+): Promise<{ result: "new" | "duplicate" | "ignored"; mediaMessageId?: string }> {
   const waId = cleanWaId(m.from);
-  if (!waId || !m.id) return "ignored";
-  if (await prisma.waMessage.findUnique({ where: { waMessageId: m.id }, select: { id: true } })) return "duplicate";
+  if (!waId || !m.id) return { result: "ignored" };
+  if (await prisma.waMessage.findUnique({ where: { waMessageId: m.id }, select: { id: true } })) return { result: "duplicate" };
 
   const name = contacts.find((c) => cleanWaId(c.wa_id) === waId)?.profile?.name ?? "";
   const conv = await conversationFor(waId, name);
   const at = tsToDate(m.timestamp);
   const body = inboundText(m);
+  const media = inboundMedia(m);
 
+  let createdId: string;
   try {
-    await prisma.waMessage.create({
+    const created = await prisma.waMessage.create({
       data: {
         conversationId: conv.id,
         direction: "IN",
@@ -139,10 +176,13 @@ async function ingestInbound(phoneNumberId: string, m: WaInbound, contacts: WaCo
         phoneNumberId,
         status: "received",
         createdAt: at,
+        ...(media ? { mediaId: media.id, mediaMime: media.mime, mediaFilename: media.filename } : {}),
       },
+      select: { id: true },
     });
+    createdId = created.id;
   } catch (error) {
-    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") return "duplicate";
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") return { result: "duplicate" };
     throw error;
   }
 
@@ -158,7 +198,7 @@ async function ingestInbound(phoneNumberId: string, m: WaInbound, contacts: WaCo
       ...(!conv.lastMessagePreview || at >= conv.lastMessageAt ? { lastMessageAt: at, lastMessagePreview: preview(body) } : {}),
     },
   });
-  return "new";
+  return { result: "new", mediaMessageId: media ? createdId : undefined };
 }
 
 async function ingestStatus(s: WaStatus): Promise<boolean> {
@@ -183,7 +223,7 @@ async function ingestStatus(s: WaStatus): Promise<boolean> {
 
 /** Processes one webhook body. Events for a business number that is not ours are ignored. */
 export async function ingestWebhook(payload: WaWebhookPayload): Promise<IngestReport> {
-  const report: IngestReport = { messages: 0, duplicates: 0, statuses: 0, ignored: 0 };
+  const report: IngestReport = { messages: 0, duplicates: 0, statuses: 0, ignored: 0, media: [] };
   if (payload.object !== "whatsapp_business_account") return report;
 
   for (const entry of payload.entry ?? []) {
@@ -196,7 +236,8 @@ export async function ingestWebhook(payload: WaWebhookPayload): Promise<IngestRe
         continue;
       }
       for (const m of value.messages ?? []) {
-        const r = await ingestInbound(phoneNumberId, m, value.contacts ?? []);
+        const { result: r, mediaMessageId } = await ingestInbound(phoneNumberId, m, value.contacts ?? []);
+        if (mediaMessageId) report.media.push(mediaMessageId);
         if (r === "new") report.messages++;
         else if (r === "duplicate") report.duplicates++;
         else report.ignored++;

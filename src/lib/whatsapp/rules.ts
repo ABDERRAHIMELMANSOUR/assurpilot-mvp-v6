@@ -95,8 +95,48 @@ export function templateParamCounts(raw = process.env.WHATSAPP_TEMPLATE_PARAMS ?
   }
 }
 
+/** Highest {{n}} in a body text (Meta numbers variables 1..n without gaps). */
+export function countPlaceholders(body: string): number {
+  let max = 0;
+  for (const m of body.matchAll(/\{\{\s*(\d+)\s*\}\}/g)) max = Math.max(max, Number(m[1]));
+  return max;
+}
+
+/** The body with {{n}} replaced by params[n-1]; a missing value stays as {{n}}. */
+export function renderTemplate(body: string, params: string[]): string {
+  return body.replace(/\{\{\s*(\d+)\s*\}\}/g, (whole, n: string) => {
+    const v = params[Number(n) - 1];
+    return v ? v : whole;
+  });
+}
+
 /** Short text for the conversation list. */
 export function preview(text: string, max = 80): string {
   const flat = text.replace(/\s+/g, " ").trim();
   return flat.length > max ? flat.slice(0, max - 1) + "…" : flat;
+}
+
+/**
+ * A client number typed by an adviser -> WhatsApp id (country code + number,
+ * digits only), or "" when it cannot be a valid number.
+ *   "06 12 34 56 78" / "+33 6 12 34 56 78" / "0033612345678" / "33612345678" -> "33612345678"
+ *   "+32 470 12 34 56" / "0032470123456"                                     -> "32470123456"
+ * A national number (one leading 0) is read as French.
+ */
+export function toWaId(input: string): string {
+  const raw = String(input ?? "").trim();
+  if (!/^[+\d\s().\-/]+$/.test(raw)) return "";
+  let digits = raw.replace(/\D/g, "");
+  if (raw.startsWith("+")) {
+    // already international
+  } else if (digits.startsWith("00")) {
+    digits = digits.slice(2);
+  } else if (/^0[1-9]\d{8}$/.test(digits)) {
+    digits = "33" + digits.slice(1);
+  } else if (/^[67]\d{8}$/.test(digits)) {
+    digits = "33" + digits; // a mobile typed without its leading 0
+  }
+  // French numbers: exactly 33 + 9 digits, never "330...".
+  if (digits.startsWith("33") && !/^33[1-9]\d{8}$/.test(digits)) return "";
+  return /^[1-9]\d{7,14}$/.test(digits) ? digits : "";
 }

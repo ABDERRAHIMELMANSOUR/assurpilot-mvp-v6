@@ -2,7 +2,8 @@
 //
 // Creates the WhatsApp tables on first use, as the Keyyo and routing journals do,
 // so the feature works without anyone running SQL by hand. CREATE ... IF NOT
-// EXISTS only: nothing else is touched. Same text as prisma/sql/011-whatsapp.sql.
+// EXISTS only: nothing else is touched. Same text as prisma/sql/011-whatsapp.sql followed by
+// prisma/sql/012-whatsapp-dispatch.sql.
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 
@@ -76,12 +77,38 @@ BEGIN
   ALTER TABLE public."wa_conversations" ENABLE ROW LEVEL SECURITY;
   ALTER TABLE public."wa_messages" ENABLE ROW LEVEL SECURITY;
   ALTER TABLE public."wa_switch_log" ENABLE ROW LEVEL SECURITY;
+  -- 012: conversations started from the app, and the WhatsApp dispatching.
+  ALTER TABLE public."wa_conversations" ADD COLUMN IF NOT EXISTS "initiatedById" TEXT;
+  CREATE INDEX IF NOT EXISTS "wa_conversations_initiatedById_idx" ON public."wa_conversations"("initiatedById");
+  CREATE TABLE IF NOT EXISTS public."wa_dispatch" (
+    "userId" TEXT NOT NULL,
+    "isActive" BOOLEAN NOT NULL DEFAULT false,
+    "lastAssignedAt" TIMESTAMP(3),
+    "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedById" TEXT,
+    CONSTRAINT "wa_dispatch_pkey" PRIMARY KEY ("userId")
+  );
+  ALTER TABLE public."wa_dispatch" ENABLE ROW LEVEL SECURITY;
+  -- Received images, voice messages, videos and documents.
+  ALTER TABLE public."wa_messages" ADD COLUMN IF NOT EXISTS "mediaId" TEXT;
+  ALTER TABLE public."wa_messages" ADD COLUMN IF NOT EXISTS "mediaMime" TEXT;
+  ALTER TABLE public."wa_messages" ADD COLUMN IF NOT EXISTS "mediaFilename" TEXT;
+  CREATE TABLE IF NOT EXISTS public."wa_media" (
+    "messageId" TEXT NOT NULL,
+    "mime" TEXT NOT NULL DEFAULT '',
+    "size" INTEGER NOT NULL DEFAULT 0,
+    "data" BYTEA,
+    "error" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "wa_media_pkey" PRIMARY KEY ("messageId")
+  );
+  ALTER TABLE public."wa_media" ENABLE ROW LEVEL SECURITY;
 END
 $whatsapp$`;
 
 export const WHATSAPP_TABLES_HINT =
   "Les tables WhatsApp n'ont pas pu être créées dans la base (droits insuffisants ?) : " +
-  "exécutez prisma/sql/011-whatsapp.sql dans le SQL editor.";
+  "exécutez prisma/sql/011-whatsapp.sql puis prisma/sql/012-whatsapp-dispatch.sql dans le SQL editor.";
 
 let ready: Promise<void> | null = null;
 
@@ -102,7 +129,8 @@ export function ensureWhatsAppTables(): Promise<void> {
 
 /** True when Prisma says a WhatsApp table does not exist (yet). */
 export function isMissingTable(error: unknown): boolean {
-  return error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2021";
+  // P2021: table missing; P2022: column missing (a database created before 012).
+  return error instanceof Prisma.PrismaClientKnownRequestError && (error.code === "P2021" || error.code === "P2022");
 }
 
 /**
