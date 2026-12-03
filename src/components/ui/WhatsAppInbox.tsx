@@ -8,11 +8,16 @@
 //                  except for their own clients; may reassign inside the team;
 //   - admin      : every conversation, the unassigned queue, assignment.
 // The composer follows the 24-hour rule: free text while the client's window is
-// open on the active number, otherwise one of the approved templates.
+// open on the active number, otherwise one of the approved templates, with a
+// preview of the exact message. "Nouvelle conversation" writes first to a
+// client with a template (src/components/ui/WhatsAppNewConversation.tsx).
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { fetchJson, errorMessage } from "@/lib/fetchJson";
 import { usePolling } from "@/lib/usePolling";
 import { STATUS_LABEL } from "@/lib/whatsapp/rules";
+import WhatsAppTemplateFields, { emptyParams, templateReady, type TemplateInfo } from "@/components/ui/WhatsAppTemplateFields";
+import WhatsAppNewConversation from "@/components/ui/WhatsAppNewConversation";
 
 type Mode = "conseiller" | "coach" | "admin";
 type Person = { id: string; nom: string; prenom: string };
@@ -23,6 +28,7 @@ type ConversationRow = {
   clientPhone: string;
   clientName: string;
   owner: Person | null;
+  initiatedByMe: boolean;
   lastMessageAt: string;
   lastMessagePreview: string;
   unreadCount: number;
@@ -50,7 +56,8 @@ type Detail = {
 };
 
 type Meta = {
-  templates: { name: string; label: string; params: number | null }[];
+  templates: TemplateInfo[];
+  me: Person | null;
   assignees: (Person & { role: string })[];
 };
 
@@ -98,6 +105,7 @@ export default function WhatsAppInbox({ mode }: { mode: Mode }) {
   const [params, setParams] = useState<string[]>([]);
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState("");
+  const [creating, setCreating] = useState(false);
 
   const bottomRef = useRef<HTMLDivElement>(null);
 
@@ -134,7 +142,7 @@ export default function WhatsAppInbox({ mode }: { mode: Mode }) {
 
   useEffect(() => { void loadList(); }, [loadList]);
   useEffect(() => {
-    void fetchJson<Meta>("/api/whatsapp/meta").then(setMeta).catch(() => setMeta({ templates: [], assignees: [] }));
+    void fetchJson<Meta>("/api/whatsapp/meta").then(setMeta).catch(() => setMeta({ templates: [], me: null, assignees: [] }));
   }, []);
   useEffect(() => {
     setDetail(null);
@@ -147,10 +155,11 @@ export default function WhatsAppInbox({ mode }: { mode: Mode }) {
 
   useEffect(() => { bottomRef.current?.scrollIntoView({ block: "end" }); }, [detail?.messages.length]);
 
-  const template = meta?.templates.find((t) => t.name === templateName) ?? null;
-  useEffect(() => {
-    setParams(template?.params ? Array(template.params).fill("") : []);
-  }, [template?.name, template?.params]);
+  const template = meta?.templates.find((t) => t.name === templateName && t.sendable) ?? null;
+  useEffect(() => { setParams(emptyParams(template)); }, [template]);
+  // The adviser named in a template: the client's conseiller, or the sender for an unassigned conversation.
+  const adviserOwner = detail?.conversation.owner ?? meta?.me ?? null;
+  const adviser = adviserOwner ? `${adviserOwner.prenom} ${adviserOwner.nom}`.trim() : "";
 
   async function send(kind: "text" | "template") {
     if (!selectedId) return;
@@ -199,6 +208,17 @@ export default function WhatsAppInbox({ mode }: { mode: Mode }) {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {mode !== "conseiller" && (
+            <Link
+              className="btn btn-secondary"
+              href={mode === "admin" ? "/admin/whatsapp/dispatching" : "/superviseur/whatsapp/dispatching"}
+            >
+              Dispatching
+            </Link>
+          )}
+          <button className="btn btn-primary" onClick={() => setCreating(true)} disabled={!meta}>
+            Nouvelle conversation
+          </button>
+          {mode !== "conseiller" && (
             <select className="input w-56" value={ownerFilter} onChange={(e) => setOwnerFilter(e.target.value)}>
               <option value="">{mode === "coach" ? "Toute l'équipe" : "Tous les conseillers"}</option>
               {mode === "admin" && <option value="__none">Non attribuées</option>}
@@ -210,6 +230,17 @@ export default function WhatsAppInbox({ mode }: { mode: Mode }) {
           <input className="input w-56" placeholder="Nom ou numéro" value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
       </div>
+
+      {creating && meta && (
+        <WhatsAppNewConversation
+          mode={mode}
+          templates={meta.templates}
+          me={meta.me}
+          assignees={meta.assignees}
+          onClose={() => setCreating(false)}
+          onOpened={(id) => { setOwnerFilter(""); setQ(""); setSelectedId(id); void loadList(); }}
+        />
+      )}
 
       {listError && <div className="card p-3 mb-3 text-sm text-rose-700 bg-rose-50 border-rose-200">{listError}</div>}
 
@@ -238,6 +269,9 @@ export default function WhatsAppInbox({ mode }: { mode: Mode }) {
               </div>
               <div className="flex items-center gap-1.5 mt-1">
                 {mode !== "conseiller" && <span className="text-[11px] text-slate-500">{fullName(c.owner)}</span>}
+                {mode === "conseiller" && c.initiatedByMe && c.owner?.id !== meta?.me?.id && (
+                  <span className="text-[11px] text-slate-500">Suivie par {fullName(c.owner)}</span>
+                )}
                 <span className={`text-[10px] px-1.5 rounded-full border ${c.windowOpen ? "border-emerald-200 text-emerald-700 bg-emerald-50" : "border-slate-200 text-slate-500"}`}>
                   {c.windowOpen ? "24 h ouverte" : "Modèle requis"}
                 </span>
@@ -323,34 +357,24 @@ export default function WhatsAppInbox({ mode }: { mode: Mode }) {
                         </button>
                       </div>
                     )}
-                    <div className="flex flex-wrap items-end gap-2">
+                    <div className="space-y-2">
                       <select className="input w-64" value={templateName} onChange={(e) => setTemplateName(e.target.value)}>
                         <option value="">Envoyer un modèle…</option>
-                        {(meta?.templates ?? []).map((t) => (
+                        {(meta?.templates ?? []).filter((t) => t.sendable).map((t) => (
                           <option key={t.name} value={t.name}>{t.label} ({t.name})</option>
                         ))}
                       </select>
-                      {templateName && template?.params == null && (
-                        <input
-                          className="input w-64"
-                          placeholder="Variables séparées par ;"
-                          value={params.join(";")}
-                          onChange={(e) => setParams(e.target.value ? e.target.value.split(";") : [])}
-                        />
-                      )}
-                      {templateName && template?.params != null && params.map((p, i) => (
-                        <input
-                          key={i}
-                          className="input w-40"
-                          placeholder={`{{${i + 1}}}`}
-                          value={p}
-                          onChange={(e) => setParams((prev) => prev.map((x, j) => (j === i ? e.target.value : x)))}
-                        />
-                      ))}
-                      {templateName && (
-                        <button className="btn btn-secondary" disabled={sending} onClick={() => void send("template")}>
-                          Envoyer le modèle
-                        </button>
+                      {template && (
+                        <>
+                          <WhatsAppTemplateFields template={template} params={params} onChange={setParams} adviser={adviser} />
+                          <button
+                            className="btn btn-secondary"
+                            disabled={sending || !templateReady(template, params, adviser)}
+                            onClick={() => void send("template")}
+                          >
+                            Envoyer le modèle
+                          </button>
+                        </>
                       )}
                     </div>
                   </>

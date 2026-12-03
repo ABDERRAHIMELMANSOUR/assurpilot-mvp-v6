@@ -2,8 +2,10 @@
 //
 // Who may see which WhatsApp conversation. Same rule as the calls
 // (src/lib/scope.ts), keyed on the conversation's owner:
-//   - conseiller : only the conversations they own;
-//   - coach      : their own, and those of the conseillers reporting directly to them;
+//   - conseiller : the conversations they own, and those they started from the app
+//                  (initiatedById), even if a coach later gave them to someone else;
+//   - coach      : their own (owned or started), and those of the conseillers
+//                  reporting directly to them;
 //   - admin      : every conversation, including the unassigned queue.
 // Every WhatsApp route goes through these functions.
 import type { Prisma } from "@prisma/client";
@@ -17,11 +19,12 @@ export function conversationScopeFor(user: SessionUser): Prisma.WaConversationWh
     return {
       OR: [
         { ownerUserId: user.userId },
+        { initiatedById: user.userId },
         { owner: { superviseurId: user.userId, role: "CONSEILLER" } },
       ],
     };
   }
-  return { ownerUserId: user.userId };
+  return { OR: [{ ownerUserId: user.userId }, { initiatedById: user.userId }] };
 }
 
 /** Loads a conversation the viewer may see, or throws 404 (no hint that it exists). */
@@ -37,6 +40,8 @@ export async function loadVisibleConversation(user: SessionUser, id: string) {
 /**
  * Who may WRITE in a conversation: its owner, or an administrator.
  * A coach reads their team's chats but does not answer in an adviser's place.
+ * Whoever started a conversation that was then given to someone else keeps
+ * reading it, but only the new owner answers the client.
  */
 export function canReply(user: SessionUser, conv: { ownerUserId: string | null }): boolean {
   return user.role === "ADMINISTRATEUR" || (conv.ownerUserId !== null && conv.ownerUserId === user.userId);

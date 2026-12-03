@@ -5,17 +5,38 @@
 // the status webhooks (sent / delivered / read / failed) find it.
 import { prisma } from "@/lib/prisma";
 import { ApiError, badRequest } from "@/lib/api";
-import { accessToken, activeNumber, templateLanguage } from "@/lib/whatsapp/config";
+import { accessToken, activeNumber } from "@/lib/whatsapp/config";
 import { sendMessage, type OutgoingMessage } from "@/lib/whatsapp/graph";
-import { isTemplateName, preview, serviceWindow, templateParamCounts } from "@/lib/whatsapp/rules";
+import { isTemplateName, preview, renderTemplate, serviceWindow } from "@/lib/whatsapp/rules";
+import { findTemplate } from "@/lib/whatsapp/templates";
 
 export type SendRequest =
   | { type: "text"; body: string }
-  | { type: "template"; templateName: string; params?: string[] };
+  | {
+      type: "template";
+      templateName: string;
+      params: string[];
+      language: string;
+      /** The final text, when Meta gave us the template body. */
+      rendered: string | null;
+    };
 
 const MAX_TEXT = 4096; // Meta's limit for a text body
 
-export function parseSendRequest(raw: Record<string, unknown>): SendRequest {
+/** "Prénom Nom" of a user, for the adviser variable of the templates. */
+export async function adviserName(userId: string | null): Promise<string> {
+  if (!userId) return "";
+  const u = await prisma.user.findUnique({ where: { id: userId }, select: { prenom: true, nom: true } });
+  return u ? `${u.prenom} ${u.nom}`.replace(/\s+/g, " ").trim() : "";
+}
+
+/**
+ * Validates a send request. For a template, the adviser variable ({{2}} in the
+ * ALM templates) is ALWAYS set here to `adviser` ("Prénom Nom" of the client's
+ * conseiller), whatever the browser sent, so a client never receives another
+ * adviser's name or a made-up one.
+ */
+export async function parseSendRequest(raw: Record<string, unknown>, adviser: string): Promise<SendRequest> {
   if (raw.type === "text") {
     const body = typeof raw.body === "string" ? raw.body.trim() : "";
     if (!body) throw badRequest("Message vide");
@@ -25,15 +46,41 @@ export function parseSendRequest(raw: Record<string, unknown>): SendRequest {
   if (raw.type === "template") {
     const templateName = typeof raw.templateName === "string" ? raw.templateName : "";
     if (!isTemplateName(templateName)) throw badRequest("Modèle inconnu");
-    const params = Array.isArray(raw.params) ? raw.params.map((p) => String(p ?? "").trim()) : [];
-    if (params.some((p) => !p)) throw badRequest("Toutes les variables du modèle doivent être remplies");
-    const expected = templateParamCounts()[templateName];
-    if (expected !== undefined && params.length !== expected) {
-      throw badRequest(`Le modèle ${templateName} attend ${expected} variable(s)`);
+    const template = await findTemplate(templateName);
+    if (!template) throw badRequest("Modèle inconnu");
+    if (!template.sendable) {
+      throw badRequest(`Le modèle ${templateName} n'est pas approuvé par Meta (statut ${template.status ?? "inconnu"})`);
     }
-    return { type: "template", templateName, params };
+
+    const params = Array.isArray(raw.params) ? raw.params.map((p) => String(p ?? "").replace(/\s+/g, " ").trim()) : [];
+    if (template.adviserParam) {
+      if (!adviser) throw badRequest("Nom du conseiller introuvable pour la variable {{" + template.adviserParam + "}}");
+      while (params.length < template.adviserParam) params.push("");
+      params[template.adviserParam - 1] = adviser;
+    }
+    if (template.params !== null && params.length !== template.params) {
+      throw badRequest(`Le modèle ${templateName} attend ${template.params} variable(s)`);
+    }
+    if (params.some((p) => !p)) throw badRequest("Toutes les variables du modèle doivent être remplies");
+    if (params.some((p) => p.length > 1024)) throw badRequest("Variable trop longue");
+
+    return {
+      type: "template",
+      templateName,
+      params,
+      language: template.language,
+      rendered: template.body !== null ? renderTemplate(template.body, params) : null,
+    };
   }
   throw badRequest("type doit valoir \"text\" ou \"template\"");
+}
+
+/** The number to send from, or a 503 when sending is not configured (nothing is recorded then). */
+export async function assertSendConfigured() {
+  const number = await activeNumber();
+  if (!number.configured) throw new ApiError(503, `${number.label} : Phone Number ID non configuré`);
+  if (!accessToken()) throw new ApiError(503, "WhatsApp n'est pas encore configuré (WHATSAPP_ACCESS_TOKEN manquant)");
+  return number;
 }
 
 export async function sendInConversation(
@@ -41,10 +88,8 @@ export async function sendInConversation(
   req: SendRequest,
   senderId: string
 ) {
-  const number = await activeNumber();
-  if (!number.configured) throw new ApiError(503, `${number.label} : Phone Number ID non configuré`);
   // A missing token is a configuration problem, not a message that failed: nothing is recorded.
-  if (!accessToken()) throw new ApiError(503, "WhatsApp n'est pas encore configuré (WHATSAPP_ACCESS_TOKEN manquant)");
+  const number = await assertSendConfigured();
 
   // The rule Meta enforces anyway, checked first so the user gets a clear reason.
   if (req.type === "text" && !serviceWindow(conv, number.phoneNumberId).open) {
@@ -54,8 +99,10 @@ export async function sendInConversation(
     );
   }
 
-  const language = templateLanguage();
-  const body = req.type === "text" ? req.body : `[Modèle ${req.templateName}]${req.params?.length ? " " + req.params.join(" · ") : ""}`;
+  const body =
+    req.type === "text"
+      ? req.body
+      : req.rendered ?? `[Modèle ${req.templateName}]${req.params.length ? " " + req.params.join(" · ") : ""}`;
 
   const saved = await prisma.waMessage.create({
     data: {
@@ -64,8 +111,8 @@ export async function sendInConversation(
       type: req.type,
       body,
       templateName: req.type === "template" ? req.templateName : null,
-      templateLanguage: req.type === "template" ? language : null,
-      templateParams: req.type === "template" ? req.params ?? [] : undefined,
+      templateLanguage: req.type === "template" ? req.language : null,
+      templateParams: req.type === "template" ? req.params : undefined,
       phoneNumberId: number.phoneNumberId,
       status: "pending",
       sentById: senderId,
@@ -75,7 +122,7 @@ export async function sendInConversation(
   const out: OutgoingMessage =
     req.type === "text"
       ? { kind: "text", body: req.body }
-      : { kind: "template", name: req.templateName, language, params: req.params ?? [] };
+      : { kind: "template", name: req.templateName, language: req.language, params: req.params };
   const result = await sendMessage(number.phoneNumberId, conv.waId, out);
 
   const now = new Date();

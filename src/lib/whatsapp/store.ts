@@ -7,11 +7,14 @@
 // FIRST adviser who had their number on a call (the same person the
 // "Déjà contacté par" badge names). A number nobody has called from goes to the
 // unassigned queue, which only administrators see, until someone assigns it.
+// When the WhatsApp dispatching is on, src/lib/whatsapp/dispatch.ts decides
+// instead (that adviser if they are active, otherwise in turn).
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { normalizePhone } from "@/lib/phone";
 import { slotForPhoneNumberId } from "@/lib/whatsapp/config";
 import { nextStatus, preview } from "@/lib/whatsapp/rules";
+import { loadDispatchEnabled, lockDispatch, pickDispatchOwner } from "@/lib/whatsapp/dispatch";
 
 // ─── Webhook payload (the parts we read) ─────────────────────────────────────
 type WaContact = { wa_id?: string; profile?: { name?: string } };
@@ -99,15 +102,33 @@ export async function findOwnerForPhone(nationalPhone: string): Promise<string |
   return hit?.assignedUserId ?? null;
 }
 
-/** Finds or creates the conversation for a client number. */
+/**
+ * Finds or creates the conversation for a client number. A new one goes to the
+ * adviser chosen by the WhatsApp dispatching when it is on
+ * (src/lib/whatsapp/dispatch.ts), otherwise to the first adviser who had this
+ * number on a call, otherwise to the admin queue.
+ */
 export async function conversationFor(waId: string, clientName = "") {
   const existing = await prisma.waConversation.findUnique({ where: { waId } });
   if (existing) return existing;
   const clientPhone = normalizePhone(waId);
-  const ownerUserId = await findOwnerForPhone(clientPhone);
+  const historyOwner = await findOwnerForPhone(clientPhone);
   try {
+    if (await loadDispatchEnabled()) {
+      return await prisma.$transaction(async (tx) => {
+        await lockDispatch(tx);
+        // Another webhook for the same client may have created it while we waited.
+        const again = await tx.waConversation.findUnique({ where: { waId } });
+        if (again) return again;
+        const pick = await pickDispatchOwner(tx, historyOwner);
+        console.info(`[whatsapp] dispatch: new conversation -> ${pick.reason}`);
+        return tx.waConversation.create({
+          data: { waId, clientPhone, clientName, ownerUserId: pick.userId, assignedAt: pick.userId ? new Date() : null },
+        });
+      });
+    }
     return await prisma.waConversation.create({
-      data: { waId, clientPhone, clientName, ownerUserId, assignedAt: ownerUserId ? new Date() : null },
+      data: { waId, clientPhone, clientName, ownerUserId: historyOwner, assignedAt: historyOwner ? new Date() : null },
     });
   } catch (error) {
     // Two webhooks for the same new client at once: the other one created it.

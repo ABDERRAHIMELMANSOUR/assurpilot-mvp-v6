@@ -296,6 +296,9 @@ model WaConversation {
   ownerUserId              String?
   assignedAt               DateTime?
   assignedById             String?
+  // Who started the conversation from the app ("Nouvelle conversation"); null when the
+  // client wrote first. A conseiller keeps seeing a conversation they initiated.
+  initiatedById            String?
   // The 24-hour customer-service window: last message FROM the client, and the
   // business number it was written to (the window is per business number).
   lastInboundAt            DateTime?
@@ -309,6 +312,7 @@ model WaConversation {
   messages WaMessage[]
 
   @@index([ownerUserId, lastMessageAt])
+  @@index([initiatedById])
   @@index([lastMessageAt])
   @@index([clientPhone])
   @@map("wa_conversations")
@@ -354,4 +358,16 @@ model WaSwitchLog {
 
   @@index([createdAt])
   @@map("wa_switch_log")
+}
+
+// WhatsApp dispatching, per adviser — separate from the call settings on purpose.
+// No row = not in the dispatch (opt-in). lastAssignedAt drives the turn-by-turn order.
+model WaDispatch {
+  userId         String    @id
+  isActive       Boolean   @default(false)
+  lastAssignedAt DateTime?
+  updatedAt      DateTime  @default(now())
+  updatedById    String?
+
+  @@map("wa_dispatch")
 }

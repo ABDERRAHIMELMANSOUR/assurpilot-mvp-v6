@@ -86,6 +86,7 @@ Créés par `npm run db:seed` :
 | `/superviseur`             | Vue d'ensemble équipe              |
 | `/superviseur/appels`      | Tous les appels de l'équipe        |
 | `/superviseur/whatsapp`    | Chats WhatsApp de l'équipe         |
+| `/superviseur/whatsapp/dispatching` | Dispatching WhatsApp de l'équipe |
 | `/superviseur/equipe`      | Gérer les conseillers (CRUD)       |
 | `/superviseur/activite`    | Dernières connexions de l'équipe   |
 
@@ -104,6 +105,7 @@ Créés par `npm run db:seed` :
 | `/admin/keyyo`               | Configuration VoIP Keyyo              |
 | `/admin/whatsapp`            | Tous les chats WhatsApp               |
 | `/admin/whatsapp/config`     | Numéros WhatsApp, bascule, webhook    |
+| `/admin/whatsapp/dispatching` | Dispatching WhatsApp (général + par conseiller) |
 
 ---
 
@@ -1130,13 +1132,30 @@ Content-Type: application/json
 Conversations WhatsApp avec les clients, dans l'application (`src/lib/whatsapp/`).
 
 - **Qui voit quoi** (`src/lib/whatsapp/scope.ts`, même règle que les appels) : le conseiller voit
-  les conversations dont il est propriétaire ; le coach voit les siennes et celles de ses conseillers
+  les conversations dont il est propriétaire et celles qu'il a lui-même lancées (`initiatedById`), même
+  réattribuées ensuite (en lecture seule dans ce cas) ; le coach voit les siennes et celles de ses conseillers
   directs (`superviseurId`), en lecture seule pour celles de ses conseillers ; l'administrateur voit
   tout, y compris la file « Non attribuées ». Écrire : le propriétaire ou un administrateur.
 - **Propriétaire d'un client** : à la création de la conversation, le premier conseiller (ou coach)
   actif qui a eu ce numéro en appel — la personne du badge « Déjà contacté par ». Sinon, la
   conversation va dans la file non attribuée. L'admin attribue à n'importe qui ; un coach, à lui-même
   ou à ses conseillers (`PATCH /api/whatsapp/conversations/:id`).
+- **Nouvelle conversation** (`POST /api/whatsapp/conversations`) : numéro du client (06…, +33…, 0033…
+  ou international), conseiller (le conseiller pour lui-même ; le coach pour lui-même ou ses conseillers ;
+  l'admin pour n'importe qui ou la file), modèle approuvé et ses variables, avec l'aperçu exact du message
+  avant l'envoi. Un client déjà suivi par un conseiller que l'on ne voit pas est refusé (409), jamais repris.
+- **Modèles** (`src/lib/whatsapp/templates.ts`) : statut, catégorie, langue et texte lus chez Meta
+  (`/{WABA}/message_templates`, cache 5 min) ; seuls les modèles approuvés s'envoient. La variable
+  conseiller (`{{2}}` des modèles ALM, réglable par `WHATSAPP_TEMPLATE_ADVISER_PARAM`) est toujours remplie
+  par le serveur avec « Prénom Nom » du conseiller de la conversation (l'expéditeur si elle n'est pas
+  attribuée), quoi que le navigateur envoie.
+- **Dispatching** (`src/lib/whatsapp/dispatch.ts`, pages « Dispatching WhatsApp ») : interrupteur général
+  (administrateur) et un interrupteur par conseiller, désactivé par défaut, réglable par le coach pour son
+  équipe (un par un ou « Tout activer ») et par l'admin pour tous. Activé, une **nouvelle** conversation
+  entrante va au conseiller qui a déjà eu le client en appel s'il est activé, sinon tour à tour au conseiller
+  activé servi il y a le plus longtemps ; personne d'activé : file « Non attribuées ». Rien n'est attribué à
+  un conseiller désactivé. Indépendant des réglages d'appels (`AdvisorCallSettings`). Désactivé : règle
+  ci-dessus (premier conseiller en appel, sinon la file).
 - **Fenêtre de 24 h** (`src/lib/whatsapp/rules.ts`) : texte libre seulement dans les 24 h qui suivent le
   dernier message du client **sur le numéro qui envoie** ; sinon un modèle (`alm_confirmation_demande`,
   `alm_appel_sans_reponse`, `alm_appel_manque`). La route d'envoi refuse un texte hors fenêtre (409).
@@ -1149,8 +1168,9 @@ Conversations WhatsApp avec les clients, dans l'application (`src/lib/whatsapp/`
 - **Numéro principal / backup** (`/admin/whatsapp/config`, administrateur seul) : les deux numéros sont
   définis par variables d'environnement ; la bascule choisit le numéro d'envoi et est journalisée
   (`wa_switch_log`). Les deux numéros continuent de recevoir.
-- **Tables** : `wa_conversations`, `wa_messages`, `wa_switch_log` — nouvelles tables seulement, créées
-  par l'application au premier usage ; sinon `prisma/sql/011-whatsapp.sql`.
+- **Tables** : `wa_conversations`, `wa_messages`, `wa_switch_log`, `wa_dispatch` (+ colonne
+  `wa_conversations.initiatedById`) — créées par l'application au premier usage ; sinon
+  `prisma/sql/011-whatsapp.sql` puis `prisma/sql/012-whatsapp-dispatch.sql`.
 - **Variables** : voir la section WhatsApp de `.env.example`.
 
 ### Import de fichiers d'appels

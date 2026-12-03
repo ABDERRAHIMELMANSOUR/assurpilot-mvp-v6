@@ -6,11 +6,14 @@
 
 export class HttpError extends Error {
   readonly status: number;
+  /** The parsed JSON error body, when there was one (e.g. extra fields next to `error`). */
+  readonly body: unknown;
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, body: unknown = null) {
     super(message);
     this.name = "HttpError";
     this.status = status;
+    this.body = body;
   }
 }
 
@@ -51,7 +54,7 @@ export async function fetchJson<T = unknown>(input: RequestInfo, init?: RequestI
       body && typeof body === "object" && typeof (body as { error?: unknown }).error === "string"
         ? (body as { error: string }).error
         : null;
-    throw new HttpError(res.status, apiMessage ?? fallbackMessage(res.status));
+    throw new HttpError(res.status, apiMessage ?? fallbackMessage(res.status), body);
   }
 
   return body as T;
