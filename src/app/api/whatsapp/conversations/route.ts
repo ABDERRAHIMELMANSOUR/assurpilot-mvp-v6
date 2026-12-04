@@ -2,7 +2,7 @@
 //
 // GET : the conversations the viewer may see (src/lib/whatsapp/scope.ts), most
 //       recent first. Filters: ?owner=<userId> (a coach's adviser, or anyone for an
-//       admin), ?unassigned=1 (admin: the queue), ?q= (number or name).
+//       admin), ?unassigned=1 (admin, coach: the queue), ?q= (number or name).
 // POST: "Nouvelle conversation" — write first to a client with an approved template.
 //       { phone, clientName?, ownerUserId?, templateName, params[] }
 //       Owner: a conseiller writes for themselves; a coach for themselves or one of

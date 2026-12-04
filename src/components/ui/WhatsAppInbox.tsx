@@ -4,8 +4,9 @@
 // The WhatsApp chat panel, one component for the three roles. What each role
 // sees is decided by the API (src/lib/whatsapp/scope.ts), never here:
 //   - conseiller : their own clients' conversations, and they answer them;
-//   - coach      : their team's conversations, filterable by adviser, read-only
-//                  except for their own clients; may reassign inside the team;
+//   - coach      : their team's conversations and the unassigned queue, filterable
+//                  by adviser, read-only except for their own clients; may assign
+//                  inside the team (including taking from the queue);
 //   - admin      : every conversation, the unassigned queue, assignment.
 // The composer follows the 24-hour rule: free text while the client's window is
 // open on the active number, otherwise one of the approved templates, with a
@@ -19,6 +20,7 @@ import { STATUS_LABEL } from "@/lib/whatsapp/rules";
 import WhatsAppTemplateFields, { emptyParams, templateReady, type TemplateInfo } from "@/components/ui/WhatsAppTemplateFields";
 import WhatsAppNewConversation from "@/components/ui/WhatsAppNewConversation";
 import { AZZUR_OUTCOME_LABEL } from "@/components/ui/WhatsAppAzzurCard";
+import { OPEN_EVENT, setOpenConversation } from "@/lib/whatsapp/notify";
 
 type Mode = "conseiller" | "coach" | "admin";
 type Person = { id: string; nom: string; prenom: string };
@@ -141,7 +143,7 @@ export default function WhatsAppInbox({ mode }: { mode: Mode }) {
   const [meta, setMeta] = useState<Meta | null>(null);
 
   // Filters
-  const [ownerFilter, setOwnerFilter] = useState(""); // "" = all, "__none" = unassigned (admin)
+  const [ownerFilter, setOwnerFilter] = useState(""); // "" = all, "__none" = unassigned (admin, coach)
   const [q, setQ] = useState("");
 
   // Composer
@@ -194,6 +196,23 @@ export default function WhatsAppInbox({ mode }: { mode: Mode }) {
     setSendError("");
     if (selectedId) void loadDetail(selectedId);
   }, [selectedId, loadDetail]);
+
+  // Opened from a new-message alert (src/components/ui/WhatsAppNotifier.tsx): ?c=<id> on
+  // arrival, or an event when this page is already on screen.
+  const loadListRef = useRef(loadList);
+  useEffect(() => { loadListRef.current = loadList; }, [loadList]);
+  useEffect(() => {
+    const fromUrl = new URLSearchParams(window.location.search).get("c");
+    if (fromUrl) setSelectedId(fromUrl);
+    const onOpen = (e: Event) => { setSelectedId((e as CustomEvent<string>).detail); void loadListRef.current(); };
+    window.addEventListener(OPEN_EVENT, onOpen);
+    return () => window.removeEventListener(OPEN_EVENT, onOpen);
+  }, []);
+  // No alert for the conversation being read.
+  useEffect(() => {
+    setOpenConversation(selectedId);
+    return () => setOpenConversation(null);
+  }, [selectedId]);
 
   // No push channel on serverless: a short poll, paused while the tab is hidden.
   usePolling(() => { void loadList(); if (selectedId) void loadDetail(selectedId); }, 8000);
@@ -278,7 +297,7 @@ export default function WhatsAppInbox({ mode }: { mode: Mode }) {
           {mode !== "conseiller" && (
             <select className="input w-56" value={ownerFilter} onChange={(e) => setOwnerFilter(e.target.value)}>
               <option value="">{mode === "coach" ? "Toute l'équipe" : "Tous les conseillers"}</option>
-              {mode === "admin" && <option value="__none">Non attribuées</option>}
+              <option value="__none">Non attribuées</option>
               {(meta?.assignees ?? []).map((a) => (
                 <option key={a.id} value={a.id}>{a.prenom} {a.nom}</option>
               ))}

@@ -1140,12 +1140,13 @@ Conversations WhatsApp avec les clients, dans l'application (`src/lib/whatsapp/`
 - **Qui voit quoi** (`src/lib/whatsapp/scope.ts`, même règle que les appels) : le conseiller voit
   les conversations dont il est propriétaire et celles qu'il a lui-même lancées (`initiatedById`), même
   réattribuées ensuite (en lecture seule dans ce cas) ; le coach voit les siennes et celles de ses conseillers
-  directs (`superviseurId`), en lecture seule pour celles de ses conseillers ; l'administrateur voit
-  tout, y compris la file « Non attribuées ». Écrire : le propriétaire ou un administrateur.
+  directs (`superviseurId`), en lecture seule pour celles de ses conseillers, ainsi que la file
+  « Non attribuées » (pour attribuer le client à lui-même ou à un de ses conseillers) ; l'administrateur
+  voit tout, y compris cette file. Écrire : le propriétaire ou un administrateur.
 - **Propriétaire d'un client** : à la création de la conversation, le premier conseiller (ou coach)
   actif qui a eu ce numéro en appel — la personne du badge « Déjà contacté par ». Sinon, la
   conversation va dans la file non attribuée. L'admin attribue à n'importe qui ; un coach, à lui-même
-  ou à ses conseillers (`PATCH /api/whatsapp/conversations/:id`).
+  ou à ses conseillers (y compris une conversation de la file non attribuée) (`PATCH /api/whatsapp/conversations/:id`).
 - **Nouvelle conversation** (`POST /api/whatsapp/conversations`) : numéro du client (06…, +33…, 0033…
   ou international), conseiller (le conseiller pour lui-même ; le coach pour lui-même ou ses conseillers ;
   l'admin pour n'importe qui ou la file), modèle approuvé et ses variables, avec l'aperçu exact du message
@@ -1188,6 +1189,15 @@ Conversations WhatsApp avec les clients, dans l'application (`src/lib/whatsapp/`
   interrompu (« En cours » depuis plus de 10 min) peut être repris. MER ne fait que **créer** : les messages
   suivants restent dans AssurPilot. Nouveau numéro d'un autre pôle : il doit d'abord être reçu par le webhook
   (variables de numéro), puis on lui choisit son pôle et on colle le lien MER de ce pôle.
+- **Alertes de nouveaux messages** (`src/components/ui/WhatsAppNotifier.tsx`, `GET /api/whatsapp/notifications`) :
+  sur toutes les pages, à chaque message d'un client, un son (deux notes générées, sans fichier), un pop-up en
+  haut à droite et, si l'onglet est en arrière-plan et que l'utilisateur l'a autorisé, une notification du
+  navigateur. Un clic ouvre la conversation (`/…/whatsapp?c=<id>`). Alertés : le conseiller attribué, et les
+  administrateurs et coachs pour les conversations non attribuées. Pas d'alerte pour la conversation ouverte à l'écran,
+  ni deux fois si plusieurs onglets sont ouverts. Le son se coupe ou se rallume depuis le pop-up ou en bas du menu
+  (« Son WhatsApp », réglage gardé dans le navigateur) ; le même endroit propose d'autoriser les notifications
+  du navigateur. Interrogation toutes les 10 s (pas de push sur Vercel), ralentie par le navigateur en
+  arrière-plan ; le son ne peut jouer qu'après un premier clic dans la page (règle des navigateurs).
 - **Fenêtre de 24 h** (`src/lib/whatsapp/rules.ts`) : texte libre seulement dans les 24 h qui suivent le
   dernier message du client **sur le numéro qui envoie** ; sinon un modèle (`alm_confirmation_demande`,
   `alm_appel_sans_reponse`, `alm_appel_manque`). La route d'envoi refuse un texte hors fenêtre (409).
