@@ -229,7 +229,7 @@ export default function WhatsAppInbox({ mode }: { mode: Mode }) {
     if (!selectedId) return;
     try {
       const r = await fetchJson<{ azzur: Detail["azzur"] }>(`/api/whatsapp/conversations/${selectedId}/azzur`, { method: "POST" });
-      if (!r.azzur) setDetailError("Aucune fiche créée : vérifiez l'interrupteur et le lien (Config. WhatsApp) et l'équipe du conseiller.");
+      if (!r.azzur) setDetailError("Aucune fiche créée : vérifiez la liste « Clients sans fiche AZZUR » de Config. WhatsApp pour la raison.");
     } catch (err) {
       setDetailError(errorMessage(err, "Nouvel essai impossible."));
     } finally {
