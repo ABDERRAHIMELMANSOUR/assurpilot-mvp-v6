@@ -4,6 +4,7 @@ import CredentialsProvider from "next-auth/providers/credentials";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
 import type { AppRole } from "@/types/next-auth";
+import { TwoFactorError, checkSignInCode, sessionPassesTwoFactor } from "@/lib/twoFactor";
 
 // NextAuth signs its JWTs with NEXTAUTH_SECRET. Without it every request to
 // /api/auth/* fails in production, which surfaces as a 500/502 on Vercel.
@@ -56,6 +57,8 @@ export const authOptions: NextAuthOptions = {
       credentials: {
         email: { label: "Email", type: "email" },
         password: { label: "Mot de passe", type: "password" },
+        // Authenticator code (6 digits), only for accounts with 2FA turned on.
+        otp: { label: "Code de vérification", type: "text" },
       },
       async authorize(credentials, req) {
         try {
@@ -110,7 +113,21 @@ export const authOptions: NextAuthOptions = {
             console.error(`[auth] REJECTED: password mismatch for ${email}`);
             return null;
           }
-          console.info(`[auth] OK: ${email} authenticated as ${user.role}`);
+
+          // Second factor, for accounts an administrator put under 2FA. Throws a
+          // TwoFactorError (code required / wrong / locked) that the login page reads.
+          let tfa: "none" | "ok";
+          try {
+            tfa = await checkSignInCode(user.id, credentials.otp, headerValue(req, "x-forwarded-for"));
+          } catch (tfaError) {
+            if (tfaError instanceof TwoFactorError) {
+              console.error(`[auth] REJECTED: ${email} second factor ${tfaError.message}`);
+              throw tfaError;
+            }
+            console.error("[auth] DATABASE ERROR during 2FA check", describeError(tfaError));
+            throw new AuthConfigurationError("2fa check failed");
+          }
+          console.info(`[auth] OK: ${email} authenticated as ${user.role}${tfa === "ok" ? " with 2FA" : ""}`);
 
           // Audit trail — must never block a legitimate login if it fails.
           try {
@@ -136,13 +153,14 @@ export const authOptions: NextAuthOptions = {
             role: user.role,
             teamId: user.teamId,
             superviseurId: user.superviseurId,
+            tfa,
           };
         } catch (error) {
           // Configuration/infrastructure failures are re-thrown so NextAuth
           // reports them as something other than "bad credentials"; the login
           // page uses that to show an accurate message. Everything else is
           // swallowed to avoid leaking which accounts exist.
-          if (error instanceof AuthConfigurationError) throw error;
+          if (error instanceof AuthConfigurationError || error instanceof TwoFactorError) throw error;
           console.error("[auth] REJECTED: unexpected error in authorize", describeError(error));
           return null;
         }
@@ -156,10 +174,18 @@ export const authOptions: NextAuthOptions = {
         token.role = (user.role as AppRole) ?? "CONSEILLER";
         token.teamId = user.teamId ?? null;
         token.superviseurId = user.superviseurId ?? null;
+        token.tfa = user.tfa ?? "none";
+        token.authAt = Date.now();
+        return token;
       }
+      // An open session is closed when an administrator turns 2FA on (or resets
+      // it) for the account after this sign-in: the session callback then hands
+      // back an empty session, which getServerSession treats as signed out.
+      if (!(await sessionPassesTwoFactor(token))) token.revoked = true;
       return token;
     },
     async session({ session, token }) {
+      if (token.revoked) return {} as typeof session;
       if (session.user) {
         session.user.userId = token.userId;
         session.user.role = token.role;

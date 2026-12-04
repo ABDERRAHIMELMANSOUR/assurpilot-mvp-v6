@@ -20,6 +20,8 @@ declare module "next-auth" {
     role: string;
     teamId: string | null;
     superviseurId: string | null;
+    /** "ok" when the sign-in passed the authenticator code, "none" when the account has no 2FA. */
+    tfa?: "none" | "ok";
   }
 }
 
@@ -29,5 +31,10 @@ declare module "next-auth/jwt" {
     role: AppRole;
     teamId: string | null;
     superviseurId: string | null;
+    tfa?: "none" | "ok";
+    /** Sign-in time (ms), compared with the date of the 2FA secret. */
+    authAt?: number;
+    /** Set once the session no longer passes the 2FA rules: treated as signed out. */
+    revoked?: boolean;
   }
 }

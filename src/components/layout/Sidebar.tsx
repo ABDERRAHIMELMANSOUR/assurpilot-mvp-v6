@@ -140,6 +140,7 @@ export default function Sidebar() {
             <NavLink href="/admin/demandes-routage" label="Demandes de routage" badge={routingUnread} />
             <NavLink href="/admin/activite"     label="Activité" />
             <NavLink href="/admin/historique-acces" label="Accès historique" />
+            <NavLink href="/admin/double-authentification" label="Double authentification" />
 
             <SectionLabel label="Configuration" />
             <NavLink href="/admin/resultats" label="Résultats d'appel" />
