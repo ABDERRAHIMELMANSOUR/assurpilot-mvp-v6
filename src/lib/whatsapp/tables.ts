@@ -3,7 +3,7 @@
 // Creates the WhatsApp tables on first use, as the Keyyo and routing journals do,
 // so the feature works without anyone running SQL by hand. CREATE ... IF NOT
 // EXISTS only: nothing else is touched. Same text as prisma/sql/011-whatsapp.sql followed by
-// prisma/sql/012-whatsapp-dispatch.sql.
+// prisma/sql/012-whatsapp-dispatch.sql and 013-whatsapp-azzur.sql.
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 
@@ -103,12 +103,17 @@ BEGIN
     CONSTRAINT "wa_media_pkey" PRIMARY KEY ("messageId")
   );
   ALTER TABLE public."wa_media" ENABLE ROW LEVEL SECURITY;
+  -- 013: AZZUR fiche created from a WhatsApp conversation.
+  ALTER TABLE public."wa_conversations" ADD COLUMN IF NOT EXISTS "azzurSentAt" TIMESTAMP(3);
+  ALTER TABLE public."wa_conversations" ADD COLUMN IF NOT EXISTS "azzurOutcome" TEXT;
+  ALTER TABLE public."wa_conversations" ADD COLUMN IF NOT EXISTS "azzurFicheId" TEXT;
+  ALTER TABLE public."wa_conversations" ADD COLUMN IF NOT EXISTS "azzurDetail" TEXT;
 END
 $whatsapp$`;
 
 export const WHATSAPP_TABLES_HINT =
   "Les tables WhatsApp n'ont pas pu être créées dans la base (droits insuffisants ?) : " +
-  "exécutez prisma/sql/011-whatsapp.sql puis prisma/sql/012-whatsapp-dispatch.sql dans le SQL editor.";
+  "exécutez prisma/sql/011-whatsapp.sql puis prisma/sql/012-whatsapp-dispatch.sql et 013-whatsapp-azzur.sql dans le SQL editor.";
 
 let ready: Promise<void> | null = null;
 

@@ -1162,6 +1162,18 @@ Conversations WhatsApp avec les clients, dans l'application (`src/lib/whatsapp/`
   qu'à qui voit la conversation (404 sinon). Affichage : image, lecteur audio, lecteur vidéo, lien de
   téléchargement pour les documents (jamais affichés dans la page). Limite : 4 Mo par fichier (réponse
   Vercel plafonnée à 4,5 Mo) ; au-delà, « trop volumineux ».
+- **Fiches AZZUR (ALM Santé)** (`src/lib/whatsapp/azzur.ts`, carte de `/admin/whatsapp/config`) : quand un
+  **client écrit** et que sa conversation a un conseiller d'une **équipe Santé ALM** (dispatching, historique
+  d'appels ou attribution par un admin), une fiche est créée dans AZZUR via le web service MER, avec
+  l'`id_user` du conseiller (mêmes règles que les appels) et la provenance du lien (`id_prov=54`, WhatsApp).
+  Nom de la fiche : nom du profil WhatsApp (« Jean Dupont » → prénom Jean, nom Dupont), sinon
+  « Whatsapp Assurpilot » ; commentaire : date et début du premier message ; date de naissance et CP fictifs
+  dérivés du numéro, comme pour les appels. Une fiche par conversation (`wa_conversations.azzur*`), journal
+  `azzur_sends` (lien `WHATSAPP_SANTE_ALM`). Rien pour une conversation lancée par un conseiller, ni pour un
+  conseiller Auto. Interrupteur propre, **désactivé par défaut**, et l'interrupteur général de `/admin/azzur`
+  doit être actif. Le lien (avec `cle_ws`) est collé sur la page et stocké dans `azzur_routes`
+  (`whatsapp:azzur:SANTE_ALM`) : jamais dans le code, les logs ou le navigateur. Un échec se relance depuis la
+  conversation (admin, « Réessayer »). MER ne fait que **créer** : les messages suivants restent dans AssurPilot.
 - **Fenêtre de 24 h** (`src/lib/whatsapp/rules.ts`) : texte libre seulement dans les 24 h qui suivent le
   dernier message du client **sur le numéro qui envoie** ; sinon un modèle (`alm_confirmation_demande`,
   `alm_appel_sans_reponse`, `alm_appel_manque`). La route d'envoi refuse un texte hors fenêtre (409).
@@ -1175,8 +1187,8 @@ Conversations WhatsApp avec les clients, dans l'application (`src/lib/whatsapp/`
   définis par variables d'environnement ; la bascule choisit le numéro d'envoi et est journalisée
   (`wa_switch_log`). Les deux numéros continuent de recevoir.
 - **Tables** : `wa_conversations`, `wa_messages`, `wa_switch_log`, `wa_dispatch`, `wa_media` (+ colonnes
-  `wa_conversations.initiatedById`, `wa_messages.mediaId/mediaMime/mediaFilename`) — créées par l'application au premier usage ; sinon
-  `prisma/sql/011-whatsapp.sql` puis `prisma/sql/012-whatsapp-dispatch.sql`.
+  `wa_conversations.initiatedById`, `wa_conversations.azzur*`, `wa_messages.mediaId/mediaMime/mediaFilename`) — créées par l'application au premier usage ; sinon
+  `prisma/sql/011-whatsapp.sql`, `012-whatsapp-dispatch.sql` puis `013-whatsapp-azzur.sql`.
 - **Variables** : voir la section WhatsApp de `.env.example`.
 
 ### Import de fichiers d'appels

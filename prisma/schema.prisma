@@ -307,6 +307,12 @@ model WaConversation {
   lastMessagePreview       String    @default("")
   unreadCount              Int       @default(0)
   createdAt                DateTime  @default(now())
+  // AZZUR fiche created for this client (src/lib/whatsapp/azzur.ts): when it was attempted,
+  // the outcome (pending | sent | duplicate | failed | skipped), AZZUR's fiche id and why.
+  azzurSentAt              DateTime?
+  azzurOutcome             String?
+  azzurFicheId             String?
+  azzurDetail              String?
 
   owner    User?       @relation("WaConversationOwner", fields: [ownerUserId], references: [id], onDelete: SetNull)
   messages WaMessage[]

@@ -11,6 +11,7 @@ import { prisma } from "@/lib/prisma";
 import { badRequest, handleApiError, readJson, requireUser } from "@/lib/api";
 import { assertCanAssign, canReply, loadVisibleConversation } from "@/lib/whatsapp/scope";
 import { withWhatsAppTables } from "@/lib/whatsapp/tables";
+import { scheduleWhatsAppAzzur } from "@/lib/whatsapp/azzur";
 import { activeNumber } from "@/lib/whatsapp/config";
 import { serviceWindow } from "@/lib/whatsapp/rules";
 
@@ -51,6 +52,15 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
         owner: conv.owner ? { id: conv.owner.id, nom: conv.owner.nom, prenom: conv.owner.prenom } : null,
         lastInboundAt: conv.lastInboundAt,
       },
+      // AZZUR fiche (ALM Santé). The detail (AZZUR's answer) is for administrators.
+      azzur: conv.azzurOutcome
+        ? {
+            outcome: conv.azzurOutcome,
+            ficheId: conv.azzurFicheId,
+            at: conv.azzurSentAt,
+            detail: user.role === "ADMINISTRATEUR" ? conv.azzurDetail : null,
+          }
+        : null,
       // The media id stays on the server: the browser gets /api/whatsapp/media/:id.
       messages: messages.reverse().map(({ mediaId, mediaMime, mediaFilename, ...m }) => ({
         ...m,
@@ -82,6 +92,8 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
       data: { ownerUserId: target, assignedAt: new Date(), assignedById: user.userId },
       include: { owner: { select: { id: true, nom: true, prenom: true } } },
     });
+    // A client who wrote, now given to a Santé ALM adviser: their AZZUR fiche (if switched on).
+    if (target) scheduleWhatsAppAzzur([updated.id]);
     return NextResponse.json({ id: updated.id, owner: updated.owner });
   } catch (error) {
     return handleApiError(error, "PATCH /api/whatsapp/conversations/[id]");
