@@ -19,6 +19,7 @@ import { STATUS_LABEL } from "@/lib/whatsapp/rules";
 import WhatsAppTemplateFields, { emptyParams, templateReady, type TemplateInfo } from "@/components/ui/WhatsAppTemplateFields";
 import WhatsAppNewConversation from "@/components/ui/WhatsAppNewConversation";
 import { AZZUR_OUTCOME_LABEL } from "@/components/ui/WhatsAppAzzurCard";
+import { OPEN_EVENT, setOpenConversation } from "@/lib/whatsapp/notify";
 
 type Mode = "conseiller" | "coach" | "admin";
 type Person = { id: string; nom: string; prenom: string };
@@ -194,6 +195,23 @@ export default function WhatsAppInbox({ mode }: { mode: Mode }) {
     setSendError("");
     if (selectedId) void loadDetail(selectedId);
   }, [selectedId, loadDetail]);
+
+  // Opened from a new-message alert (src/components/ui/WhatsAppNotifier.tsx): ?c=<id> on
+  // arrival, or an event when this page is already on screen.
+  const loadListRef = useRef(loadList);
+  useEffect(() => { loadListRef.current = loadList; }, [loadList]);
+  useEffect(() => {
+    const fromUrl = new URLSearchParams(window.location.search).get("c");
+    if (fromUrl) setSelectedId(fromUrl);
+    const onOpen = (e: Event) => { setSelectedId((e as CustomEvent<string>).detail); void loadListRef.current(); };
+    window.addEventListener(OPEN_EVENT, onOpen);
+    return () => window.removeEventListener(OPEN_EVENT, onOpen);
+  }, []);
+  // No alert for the conversation being read.
+  useEffect(() => {
+    setOpenConversation(selectedId);
+    return () => setOpenConversation(null);
+  }, [selectedId]);
 
   // No push channel on serverless: a short poll, paused while the tab is hidden.
   usePolling(() => { void loadList(); if (selectedId) void loadDetail(selectedId); }, 8000);

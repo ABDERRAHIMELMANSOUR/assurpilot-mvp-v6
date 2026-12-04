@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { signOut, useSession } from "next-auth/react";
+import { WhatsAppAlertSettings } from "@/components/ui/WhatsAppNotifier";
 import { useEffect, useState } from "react";
 import { useRoutingAlerts } from "@/lib/routingAlerts";
 
@@ -157,6 +158,7 @@ export default function Sidebar() {
 
       {/* User info + logout */}
       <div className="px-3 py-4 border-t border-white/5">
+        <WhatsAppAlertSettings />
         <div className="flex items-center gap-2.5 px-2 mb-2">
           <div className="w-8 h-8 rounded-full bg-brand-500/15 border border-brand-500/25 flex items-center justify-center text-xs font-semibold text-brand-300 flex-shrink-0">
             {user?.name?.split(" ").map((n: string) => n[0]).join("").slice(0,2).toUpperCase()}

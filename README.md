@@ -1180,6 +1180,15 @@ Conversations WhatsApp avec les clients, dans l'application (`src/lib/whatsapp/`
   doit être actif. Le lien (avec `cle_ws`) est collé sur la page et stocké dans `azzur_routes`
   (`whatsapp:azzur:SANTE_ALM`) : jamais dans le code, les logs ou le navigateur. Un échec se relance depuis la
   conversation (admin, « Réessayer »). MER ne fait que **créer** : les messages suivants restent dans AssurPilot.
+- **Alertes de nouveaux messages** (`src/components/ui/WhatsAppNotifier.tsx`, `GET /api/whatsapp/notifications`) :
+  sur toutes les pages, à chaque message d'un client, un son (deux notes générées, sans fichier), un pop-up en
+  haut à droite et, si l'onglet est en arrière-plan et que l'utilisateur l'a autorisé, une notification du
+  navigateur. Un clic ouvre la conversation (`/…/whatsapp?c=<id>`). Alertés : le conseiller attribué, et les
+  administrateurs pour les conversations non attribuées. Pas d'alerte pour la conversation ouverte à l'écran,
+  ni deux fois si plusieurs onglets sont ouverts. Le son se coupe ou se rallume depuis le pop-up ou en bas du menu
+  (« Son WhatsApp », réglage gardé dans le navigateur) ; le même endroit propose d'autoriser les notifications
+  du navigateur. Interrogation toutes les 10 s (pas de push sur Vercel), ralentie par le navigateur en
+  arrière-plan ; le son ne peut jouer qu'après un premier clic dans la page (règle des navigateurs).
 - **Fenêtre de 24 h** (`src/lib/whatsapp/rules.ts`) : texte libre seulement dans les 24 h qui suivent le
   dernier message du client **sur le numéro qui envoie** ; sinon un modèle (`alm_confirmation_demande`,
   `alm_appel_sans_reponse`, `alm_appel_manque`). La route d'envoi refuse un texte hors fenêtre (409).
