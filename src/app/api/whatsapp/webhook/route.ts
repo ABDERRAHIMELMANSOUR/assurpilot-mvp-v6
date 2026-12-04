@@ -22,6 +22,8 @@ import { ingestWebhook, type WaWebhookPayload } from "@/lib/whatsapp/store";
 import { withWhatsAppTables } from "@/lib/whatsapp/tables";
 
 export const runtime = "nodejs";
+// Media downloads and the AZZUR fiche run after the answer (waitUntil) within this budget.
+export const maxDuration = 60;
 export const dynamic = "force-dynamic";
 
 function sameText(a: string, b: string): boolean {
