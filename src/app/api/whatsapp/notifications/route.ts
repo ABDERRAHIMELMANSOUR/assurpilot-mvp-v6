@@ -3,7 +3,7 @@
 // GET ?since=<ISO date> : the client messages received since then that the
 // signed-in user must be alerted about (src/components/ui/WhatsAppNotifier.tsx):
 //   - everyone: messages in the conversations they are assigned to;
-//   - administrators: also the unassigned queue.
+//   - administrators and coaches: also the unassigned queue.
 // Always within the user's WhatsApp scope (src/lib/whatsapp/scope.ts). Without
 // `since`, nothing is returned: only the server time to start from, so opening a
 // page never replays old messages.
@@ -45,7 +45,7 @@ export async function GET(req: NextRequest) {
     const from = new Date(Math.max(since.getTime(), now.getTime() - MAX_LOOKBACK_MS));
 
     const mine: Prisma.WaConversationWhereInput =
-      user.role === "ADMINISTRATEUR" ? { OR: [{ ownerUserId: user.userId }, { ownerUserId: null }] } : { ownerUserId: user.userId };
+      user.role === "ADMINISTRATEUR" || user.role === "SUPERVISEUR" ? { OR: [{ ownerUserId: user.userId }, { ownerUserId: null }] } : { ownerUserId: user.userId };
 
     const rows = await prisma.waMessage.findMany({
       where: {

@@ -6,7 +6,7 @@
 // when the tab is in the background (once the user has allowed them). A click opens
 // the conversation. Who is alerted is decided by the server
 // (GET /api/whatsapp/notifications): the assigned adviser, and the administrators
-// for the unassigned queue.
+// and coaches for the unassigned queue.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";

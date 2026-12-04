@@ -4,8 +4,9 @@
 // The WhatsApp chat panel, one component for the three roles. What each role
 // sees is decided by the API (src/lib/whatsapp/scope.ts), never here:
 //   - conseiller : their own clients' conversations, and they answer them;
-//   - coach      : their team's conversations, filterable by adviser, read-only
-//                  except for their own clients; may reassign inside the team;
+//   - coach      : their team's conversations and the unassigned queue, filterable
+//                  by adviser, read-only except for their own clients; may assign
+//                  inside the team (including taking from the queue);
 //   - admin      : every conversation, the unassigned queue, assignment.
 // The composer follows the 24-hour rule: free text while the client's window is
 // open on the active number, otherwise one of the approved templates, with a
@@ -142,7 +143,7 @@ export default function WhatsAppInbox({ mode }: { mode: Mode }) {
   const [meta, setMeta] = useState<Meta | null>(null);
 
   // Filters
-  const [ownerFilter, setOwnerFilter] = useState(""); // "" = all, "__none" = unassigned (admin)
+  const [ownerFilter, setOwnerFilter] = useState(""); // "" = all, "__none" = unassigned (admin, coach)
   const [q, setQ] = useState("");
 
   // Composer
@@ -296,7 +297,7 @@ export default function WhatsAppInbox({ mode }: { mode: Mode }) {
           {mode !== "conseiller" && (
             <select className="input w-56" value={ownerFilter} onChange={(e) => setOwnerFilter(e.target.value)}>
               <option value="">{mode === "coach" ? "Toute l'équipe" : "Tous les conseillers"}</option>
-              {mode === "admin" && <option value="__none">Non attribuées</option>}
+              <option value="__none">Non attribuées</option>
               {(meta?.assignees ?? []).map((a) => (
                 <option key={a.id} value={a.id}>{a.prenom} {a.nom}</option>
               ))}
