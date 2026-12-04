@@ -2,7 +2,26 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { signOut, useSession } from "next-auth/react";
+import { useEffect, useState } from "react";
 import { useRoutingAlerts } from "@/lib/routingAlerts";
+
+/**
+ * Whether this account was granted the call history (by an administrator). Only
+ * decides whether the menu entry shows; the page and its API check on the server.
+ */
+function useHistoryAccess(enabled: boolean): boolean {
+  const [granted, setGranted] = useState(false);
+  useEffect(() => {
+    if (!enabled) return;
+    let alive = true;
+    fetch("/api/history/me")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (alive) setGranted(!!d?.scope); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [enabled]);
+  return granted;
+}
 
 function NavLink({ href, label, badge = 0 }: { href: string; label: string; badge?: number }) {
   const pathname = usePathname();
@@ -50,6 +69,8 @@ export default function Sidebar() {
   const role = user?.role ?? "CONSEILLER";
   // Coach actions not yet read by an administrator: badge + alert toasts.
   const routingUnread = useRoutingAlerts(role === "ADMINISTRATEUR");
+  // Administrators always have the history; others only once granted.
+  const hasHistory = useHistoryAccess(!!user && role !== "ADMINISTRATEUR");
 
   return (
     <aside className="w-60 min-h-screen bg-navy-950 border-r border-white/5 flex flex-col flex-shrink-0">
@@ -72,6 +93,7 @@ export default function Sidebar() {
             <NavLink href="/conseiller"       label="Mes appels" />
             <NavLink href="/conseiller/stats" label="Mes statistiques" />
             <NavLink href="/conseiller/whatsapp" label="WhatsApp" />
+            {hasHistory && <NavLink href="/historique" label="Historique des appels" />}
             <SectionLabel label="Mon compte" />
             <NavLink href="/profil" label="Mon profil" />
           </>
@@ -85,6 +107,7 @@ export default function Sidebar() {
             <NavLink href="/superviseur/appels"     label="Appels équipe" />
             <NavLink href="/superviseur/whatsapp"   label="WhatsApp équipe" />
             <NavLink href="/superviseur/whatsapp/dispatching" label="Dispatching WhatsApp" />
+            {hasHistory && <NavLink href="/historique" label="Historique des appels" />}
             <SectionLabel label="Équipe" />
             <NavLink href="/superviseur/equipe"   label="Mon équipe" />
             <NavLink href="/superviseur/activite" label="Activité" />
@@ -98,6 +121,7 @@ export default function Sidebar() {
             <SectionLabel label="Tableau de bord" />
             <NavLink href="/admin"               label="Vue globale" />
             <NavLink href="/admin/appels"        label="Tous les appels" />
+            <NavLink href="/historique"          label="Historique des appels" />
             <NavLink href="/admin/whatsapp"      label="Tous les chats WhatsApp" />
             <NavLink href="/admin/appels/import" label="Import fichier" />
             <NavLink href="/admin/classement"    label="Classement" />
@@ -115,6 +139,7 @@ export default function Sidebar() {
             <NavLink href="/admin/coachs"       label="Coachs" />
             <NavLink href="/admin/demandes-routage" label="Demandes de routage" badge={routingUnread} />
             <NavLink href="/admin/activite"     label="Activité" />
+            <NavLink href="/admin/historique-acces" label="Accès historique" />
 
             <SectionLabel label="Configuration" />
             <NavLink href="/admin/resultats" label="Résultats d'appel" />

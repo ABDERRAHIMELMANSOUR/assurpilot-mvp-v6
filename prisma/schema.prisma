@@ -390,3 +390,42 @@ model WaDispatch {
 
   @@map("wa_dispatch")
 }
+
+// ─── Historique des appels pour les responsables ────────────────────────────
+// New tables only (prisma/sql/013-history-access.sql, also created on first use):
+// nothing in an existing table changes, and the retention windows of the usual
+// screens (src/lib/retention.ts) stay exactly as they are.
+
+// Who may read the full call history, and over which entity. One optional row per
+// account: NO ROW = NO ACCESS. Administrators always have it (scope ALL) without a row.
+// scope: ALL (ALM + CPA) | ALM | CPA. Read from the database on every request, never
+// from the session token, so revoking takes effect at once.
+model HistoryAccess {
+  userId      String   @id
+  scope       String   @default("ALL")
+  grantedById String?
+  updatedAt   DateTime @default(now())
+
+  @@map("history_access")
+}
+
+// Append-only journal: every consultation, export and grant change of the history.
+// No foreign key — names are copied in, so the trail survives an account being removed.
+model HistoryAccessLog {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  // VIEW | EXPORT | GRANT | REVOKE
+  action    String
+  actorId   String?
+  actorName String   @default("")
+  actorRole String   @default("")
+  // The scope the actor had (VIEW / EXPORT) or was given (GRANT).
+  scope     String   @default("")
+  // Filters applied (VIEW / EXPORT) or the account concerned (GRANT / REVOKE).
+  details   Json?
+  rowCount  Int?
+
+  @@index([createdAt])
+  @@index([actorId, createdAt])
+  @@map("history_access_log")
+}

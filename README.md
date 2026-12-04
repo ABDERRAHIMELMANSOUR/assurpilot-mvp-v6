@@ -106,6 +106,12 @@ Créés par `npm run db:seed` :
 | `/admin/whatsapp`            | Tous les chats WhatsApp               |
 | `/admin/whatsapp/config`     | Numéros WhatsApp, bascule, webhook    |
 | `/admin/whatsapp/dispatching` | Dispatching WhatsApp (général + par conseiller) |
+| `/admin/historique-acces`    | Qui voit l'historique des appels (ALM, CPA ou les deux) + journal |
+
+### Historique des appels (responsables)
+| Route          | Description |
+|----------------|-------------|
+| `/historique`  | Tous les mois d'appels en base, en lecture seule, filtres + export CSV. Réservé aux comptes à qui un administrateur a donné l'accès (et aux administrateurs). Périmètre ALM / CPA appliqué côté serveur ; chaque consultation et chaque export est journalisé. Tables `history_access` et `history_access_log` (`prisma/sql/013-history-access.sql`, créées automatiquement à la première utilisation). |
 
 ---
 
