@@ -59,6 +59,8 @@ export type IngestReport = {
   ignored: number;
   /** Ids of the new messages that carry a file to download (src/lib/whatsapp/media.ts). */
   media: string[];
+  /** Conversations that received a new client message (AZZUR fiche check, src/lib/whatsapp/azzur.ts). */
+  conversations: string[];
 };
 
 /** Readable text for any inbound message type. */
@@ -153,7 +155,7 @@ async function ingestInbound(
   phoneNumberId: string,
   m: WaInbound,
   contacts: WaContact[]
-): Promise<{ result: "new" | "duplicate" | "ignored"; mediaMessageId?: string }> {
+): Promise<{ result: "new" | "duplicate" | "ignored"; mediaMessageId?: string; conversationId?: string }> {
   const waId = cleanWaId(m.from);
   if (!waId || !m.id) return { result: "ignored" };
   if (await prisma.waMessage.findUnique({ where: { waMessageId: m.id }, select: { id: true } })) return { result: "duplicate" };
@@ -198,7 +200,7 @@ async function ingestInbound(
       ...(!conv.lastMessagePreview || at >= conv.lastMessageAt ? { lastMessageAt: at, lastMessagePreview: preview(body) } : {}),
     },
   });
-  return { result: "new", mediaMessageId: media ? createdId : undefined };
+  return { result: "new", mediaMessageId: media ? createdId : undefined, conversationId: conv.id };
 }
 
 async function ingestStatus(s: WaStatus): Promise<boolean> {
@@ -223,7 +225,7 @@ async function ingestStatus(s: WaStatus): Promise<boolean> {
 
 /** Processes one webhook body. Events for a business number that is not ours are ignored. */
 export async function ingestWebhook(payload: WaWebhookPayload): Promise<IngestReport> {
-  const report: IngestReport = { messages: 0, duplicates: 0, statuses: 0, ignored: 0, media: [] };
+  const report: IngestReport = { messages: 0, duplicates: 0, statuses: 0, ignored: 0, media: [], conversations: [] };
   if (payload.object !== "whatsapp_business_account") return report;
 
   for (const entry of payload.entry ?? []) {
@@ -236,8 +238,9 @@ export async function ingestWebhook(payload: WaWebhookPayload): Promise<IngestRe
         continue;
       }
       for (const m of value.messages ?? []) {
-        const { result: r, mediaMessageId } = await ingestInbound(phoneNumberId, m, value.contacts ?? []);
+        const { result: r, mediaMessageId, conversationId } = await ingestInbound(phoneNumberId, m, value.contacts ?? []);
         if (mediaMessageId) report.media.push(mediaMessageId);
+        if (conversationId && !report.conversations.includes(conversationId)) report.conversations.push(conversationId);
         if (r === "new") report.messages++;
         else if (r === "duplicate") report.duplicates++;
         else report.ignored++;

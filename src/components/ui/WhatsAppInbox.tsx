@@ -18,6 +18,7 @@ import { usePolling } from "@/lib/usePolling";
 import { STATUS_LABEL } from "@/lib/whatsapp/rules";
 import WhatsAppTemplateFields, { emptyParams, templateReady, type TemplateInfo } from "@/components/ui/WhatsAppTemplateFields";
 import WhatsAppNewConversation from "@/components/ui/WhatsAppNewConversation";
+import { AZZUR_OUTCOME_LABEL } from "@/components/ui/WhatsAppAzzurCard";
 
 type Mode = "conseiller" | "coach" | "admin";
 type Person = { id: string; nom: string; prenom: string };
@@ -54,6 +55,7 @@ type Detail = {
   window: { open: boolean; closesAt: string | null };
   canReply: boolean;
   canAssign: boolean;
+  azzur: { outcome: string; ficheId: string | null; at: string | null; detail: string | null } | null;
 };
 
 type Meta = {
@@ -223,6 +225,18 @@ export default function WhatsAppInbox({ mode }: { mode: Mode }) {
     }
   }
 
+  async function retryAzzur() {
+    if (!selectedId) return;
+    try {
+      const r = await fetchJson<{ azzur: Detail["azzur"] }>(`/api/whatsapp/conversations/${selectedId}/azzur`, { method: "POST" });
+      if (!r.azzur) setDetailError("Aucune fiche créée : vérifiez l'interrupteur et le lien (Config. WhatsApp) et l'équipe du conseiller.");
+    } catch (err) {
+      setDetailError(errorMessage(err, "Nouvel essai impossible."));
+    } finally {
+      void loadDetail(selectedId);
+    }
+  }
+
   async function assign(ownerUserId: string | null) {
     if (!selectedId) return;
     try {
@@ -337,6 +351,24 @@ export default function WhatsAppInbox({ mode }: { mode: Mode }) {
                   <p className="text-xs text-slate-500">
                     +{detail.conversation.waId} · Conseiller : {fullName(detail.conversation.owner)}
                   </p>
+                  {detail.azzur && (
+                    <p className="text-xs mt-0.5">
+                      <span
+                        className={`px-1.5 rounded-full border ${
+                          detail.azzur.outcome === "sent" ? "border-emerald-200 text-emerald-700 bg-emerald-50"
+                            : detail.azzur.outcome === "failed" ? "border-rose-200 text-rose-700 bg-rose-50"
+                            : "border-slate-200 text-slate-600"
+                        }`}
+                        title={detail.azzur.detail ?? undefined}
+                      >
+                        AZZUR : {AZZUR_OUTCOME_LABEL[detail.azzur.outcome] ?? detail.azzur.outcome}
+                        {detail.azzur.ficheId ? ` n° ${detail.azzur.ficheId}` : ""}
+                      </span>
+                      {mode === "admin" && (detail.azzur.outcome === "failed" || detail.azzur.outcome === "skipped") && (
+                        <button className="ml-2 underline text-slate-600" onClick={() => void retryAzzur()}>Réessayer</button>
+                      )}
+                    </p>
+                  )}
                 </div>
                 {detail.canAssign && meta && meta.assignees.length > 0 && (
                   <select

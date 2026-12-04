@@ -13,6 +13,7 @@
 import { NextResponse } from "next/server";
 import { waitUntil } from "@vercel/functions";
 import { fetchMediaBatch } from "@/lib/whatsapp/media";
+import { scheduleWhatsAppAzzur } from "@/lib/whatsapp/azzur";
 import type { NextRequest } from "next/server";
 import { timingSafeEqual } from "node:crypto";
 import { appSecret, verifyToken } from "@/lib/whatsapp/config";
@@ -63,10 +64,12 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const { media, ...report } = await withWhatsAppTables(() => ingestWebhook(payload));
+    const { media, conversations, ...report } = await withWhatsAppTables(() => ingestWebhook(payload));
     if (report.ignored) console.info("[whatsapp] webhook:", report);
     // Images, voice messages...: downloaded after Meta has its answer (Meta wants one fast).
     if (media.length) waitUntil(fetchMediaBatch(media));
+    // AZZUR fiche (ALM Santé) for a client who wrote, when switched on: also after the answer.
+    scheduleWhatsAppAzzur(conversations);
     return NextResponse.json({ ok: true, ...report });
   } catch (error) {
     // A 5xx makes Meta retry later, which is what we want on a database hiccup.

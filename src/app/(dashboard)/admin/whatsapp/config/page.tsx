@@ -7,6 +7,7 @@
 // environment; this page never shows a secret.
 import { useCallback, useEffect, useState } from "react";
 import { fetchJson, errorMessage } from "@/lib/fetchJson";
+import WhatsAppAzzurCard from "@/components/ui/WhatsAppAzzurCard";
 
 type Num = { slot: "PRIMARY" | "BACKUP"; label: string; displayNumber: string; phoneNumberId: string; wabaId: string; configured: boolean };
 type Config = {
@@ -142,6 +143,8 @@ export default function WhatsAppConfigPage() {
               {cfg.unassigned} conversation{cfg.unassigned > 1 ? "s" : ""} non attribuée{cfg.unassigned > 1 ? "s" : ""}
             </p>
           </div>
+
+          <WhatsAppAzzurCard />
 
           <div className="card p-5">
             <h2 className="font-semibold mb-3">Historique des bascules</h2>

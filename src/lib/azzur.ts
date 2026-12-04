@@ -40,6 +40,11 @@ export type AzzurCallEvent = {
   externalId?: string;
   /** Name of the adviser's team ("Équipe auto CPA"): decides which AZZUR link the call goes to. */
   teamName?: string | null;
+  /**
+   * Fiche name and comment chosen by the caller instead of the call defaults (used by the
+   * WhatsApp fiches, src/lib/whatsapp/azzur.ts). Absent for calls: nothing changes for them.
+   */
+  fiche?: { nom: string; prenom: string; observation: string };
 };
 
 export type AzzurConfig = {
@@ -286,7 +291,7 @@ export function readAzzurConfig(env: Record<string, string | undefined> = proces
 }
 
 /** "2026-10-22 15:33:31" in Paris time, the shape PHP back-offices usually parse. */
-function formatParisDate(date: Date): string {
+export function formatParisDate(date: Date): string {
   return new Intl.DateTimeFormat("sv-SE", {
     timeZone: "Europe/Paris",
     year: "numeric", month: "2-digit", day: "2-digit",
@@ -385,12 +390,12 @@ export function buildAzzurPayload(event: AzzurCallEvent, config: AzzurConfig): R
   put("portable", phone);
   // Contact data a call does not carry but AZZUR requires (see DEFAULT_PLACEHOLDERS).
   for (const key of ["nom", "prenom", "date_naissance", "code_postal"] as const) {
-    const value = fillTemplate(config.placeholders[key], event);
+    const value = event.fiche && (key === "nom" || key === "prenom") ? event.fiche[key] : fillTemplate(config.placeholders[key], event);
     if (value) put(key, key === "nom" || key === "prenom" ? clip(value, 50) : value);
   }
   put(
     "observation",
-    clip(`Appel entrant${event.lineLabel ? ` - ${event.lineLabel}` : ""} du ${formatParisDate(event.startedAt)} (Assurpilot) : coordonnées à compléter, date de naissance et CP fictifs`, 255)
+    clip(event.fiche?.observation ?? `Appel entrant${event.lineLabel ? ` - ${event.lineLabel}` : ""} du ${formatParisDate(event.startedAt)} (Assurpilot) : coordonnées à compléter, date de naissance et CP fictifs`, 255)
   );
   put("date", formatParisDate(event.startedAt));
   if (event.externalId) put("num_devis_initial", clip(event.externalId, 24));
