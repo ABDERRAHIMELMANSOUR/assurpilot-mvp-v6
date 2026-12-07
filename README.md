@@ -1140,12 +1140,13 @@ Conversations WhatsApp avec les clients, dans l'application (`src/lib/whatsapp/`
 - **Qui voit quoi** (`src/lib/whatsapp/scope.ts`, même règle que les appels) : le conseiller voit
   les conversations dont il est propriétaire et celles qu'il a lui-même lancées (`initiatedById`), même
   réattribuées ensuite (en lecture seule dans ce cas) ; le coach voit les siennes et celles de ses conseillers
-  directs (`superviseurId`), en lecture seule pour celles de ses conseillers ; l'administrateur voit
-  tout, y compris la file « Non attribuées ». Écrire : le propriétaire ou un administrateur.
+  directs (`superviseurId`), en lecture seule pour celles de ses conseillers, ainsi que la file
+  « Non attribuées » (pour attribuer le client à lui-même ou à un de ses conseillers) ; l'administrateur
+  voit tout, y compris cette file. Écrire : le propriétaire ou un administrateur.
 - **Propriétaire d'un client** : à la création de la conversation, le premier conseiller (ou coach)
   actif qui a eu ce numéro en appel — la personne du badge « Déjà contacté par ». Sinon, la
   conversation va dans la file non attribuée. L'admin attribue à n'importe qui ; un coach, à lui-même
-  ou à ses conseillers (`PATCH /api/whatsapp/conversations/:id`).
+  ou à ses conseillers (y compris une conversation de la file non attribuée) (`PATCH /api/whatsapp/conversations/:id`).
 - **Nouvelle conversation** (`POST /api/whatsapp/conversations`) : numéro du client (06…, +33…, 0033…
   ou international), conseiller (le conseiller pour lui-même ; le coach pour lui-même ou ses conseillers ;
   l'admin pour n'importe qui ou la file), modèle approuvé et ses variables, avec l'aperçu exact du message
@@ -1168,18 +1169,35 @@ Conversations WhatsApp avec les clients, dans l'application (`src/lib/whatsapp/`
   qu'à qui voit la conversation (404 sinon). Affichage : image, lecteur audio, lecteur vidéo, lien de
   téléchargement pour les documents (jamais affichés dans la page). Limite : 4 Mo par fichier (réponse
   Vercel plafonnée à 4,5 Mo) ; au-delà, « trop volumineux ».
-- **Fiches AZZUR (ALM Santé)** (`src/lib/whatsapp/azzur.ts`, carte de `/admin/whatsapp/config`) : quand un
-  **client écrit** et que sa conversation a un conseiller d'une **équipe Santé ALM** (dispatching, historique
-  d'appels ou attribution par un admin), une fiche est créée dans AZZUR via le web service MER, avec
-  l'`id_user` du conseiller (mêmes règles que les appels) et la provenance du lien (`id_prov=54`, WhatsApp).
-  Nom de la fiche : nom du profil WhatsApp (« Jean Dupont » → prénom Jean, nom Dupont), sinon
-  « Whatsapp Assurpilot » ; commentaire : date et début du premier message ; date de naissance et CP fictifs
-  dérivés du numéro, comme pour les appels. Une fiche par conversation (`wa_conversations.azzur*`), journal
-  `azzur_sends` (lien `WHATSAPP_SANTE_ALM`). Rien pour une conversation lancée par un conseiller, ni pour un
-  conseiller Auto. Interrupteur propre, **désactivé par défaut**, et l'interrupteur général de `/admin/azzur`
-  doit être actif. Le lien (avec `cle_ws`) est collé sur la page et stocké dans `azzur_routes`
-  (`whatsapp:azzur:SANTE_ALM`) : jamais dans le code, les logs ou le navigateur. Un échec se relance depuis la
-  conversation (admin, « Réessayer »). MER ne fait que **créer** : les messages suivants restent dans AssurPilot.
+- **Fiches AZZUR par numéro / pôle** (`src/lib/whatsapp/azzur.ts`, carte de `/admin/whatsapp/config`) :
+  chaque numéro WhatsApp appartient à un **pôle** (Santé ALM, Auto ALM, Santé CPA, Auto CPA ; ligne
+  `whatsapp:pole:<phone_number_id>` dans `azzur_routes`, Santé ALM par défaut), et chaque pôle a **son lien
+  MER** (`whatsapp:azzur:<PÔLE>`, collé sur la page, avec `cle_ws` : jamais dans le code, les logs ou le
+  navigateur). Une conversation prend le pôle du numéro sur lequel le client a écrit en premier. Quand un
+  **client écrit** et que sa conversation a un conseiller **de ce pôle** (dispatching, historique d'appels ou
+  attribution), une fiche est créée dans AZZUR via le web service MER, avec l'`id_user` du conseiller (mêmes
+  règles que les appels) et la provenance du lien du pôle (`id_prov=54` pour Santé ALM). Nom de la fiche : nom
+  du profil WhatsApp (« Jean Dupont » → prénom Jean, nom Dupont), sinon « Whatsapp Assurpilot » ; commentaire :
+  date et début du premier message ; date de naissance et CP fictifs dérivés du numéro, comme pour les appels.
+  Une fiche par conversation (`wa_conversations.azzur*`), journal `azzur_sends` (lien `WHATSAPP_<PÔLE>`).
+  Rien pour une conversation **créée** par « Nouvelle conversation » avant que le client écrive ; un client
+  qui avait déjà écrit (pub Meta…) puis qu'un conseiller relance par modèle garde sa fiche. Interrupteur
+  propre, **désactivé par défaut**, et l'interrupteur général de `/admin/azzur` doit être actif.
+  **Clients sans fiche** : la carte liste les conversations clients des 30 derniers jours sans fiche, avec la
+  raison (interrupteur coupé au moment du message, lien du pôle manquant, pas de conseiller, conseiller d'un
+  autre pôle, échec…), et « Créer les fiches manquantes » rattrape celles qui peuvent partir. Un envoi
+  interrompu (« En cours » depuis plus de 10 min) peut être repris. MER ne fait que **créer** : les messages
+  suivants restent dans AssurPilot. Nouveau numéro d'un autre pôle : il doit d'abord être reçu par le webhook
+  (variables de numéro), puis on lui choisit son pôle et on colle le lien MER de ce pôle.
+- **Alertes de nouveaux messages** (`src/components/ui/WhatsAppNotifier.tsx`, `GET /api/whatsapp/notifications`) :
+  sur toutes les pages, à chaque message d'un client, un son (deux notes générées, sans fichier), un pop-up en
+  haut à droite et, si l'onglet est en arrière-plan et que l'utilisateur l'a autorisé, une notification du
+  navigateur. Un clic ouvre la conversation (`/…/whatsapp?c=<id>`). Alertés : le conseiller attribué, et les
+  administrateurs et coachs pour les conversations non attribuées. Pas d'alerte pour la conversation ouverte à l'écran,
+  ni deux fois si plusieurs onglets sont ouverts. Le son se coupe ou se rallume depuis le pop-up ou en bas du menu
+  (« Son WhatsApp », réglage gardé dans le navigateur) ; le même endroit propose d'autoriser les notifications
+  du navigateur. Interrogation toutes les 10 s (pas de push sur Vercel), ralentie par le navigateur en
+  arrière-plan ; le son ne peut jouer qu'après un premier clic dans la page (règle des navigateurs).
 - **Fenêtre de 24 h** (`src/lib/whatsapp/rules.ts`) : texte libre seulement dans les 24 h qui suivent le
   dernier message du client **sur le numéro qui envoie** ; sinon un modèle (`alm_confirmation_demande`,
   `alm_appel_sans_reponse`, `alm_appel_manque`). La route d'envoi refuse un texte hors fenêtre (409).

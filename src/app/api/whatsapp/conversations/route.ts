@@ -2,7 +2,7 @@
 //
 // GET : the conversations the viewer may see (src/lib/whatsapp/scope.ts), most
 //       recent first. Filters: ?owner=<userId> (a coach's adviser, or anyone for an
-//       admin), ?unassigned=1 (admin: the queue), ?q= (number or name).
+//       admin), ?unassigned=1 (admin, coach: the queue), ?q= (number or name).
 // POST: "Nouvelle conversation" — write first to a client with an approved template.
 //       { phone, clientName?, ownerUserId?, templateName, params[] }
 //       Owner: a conseiller writes for themselves; a coach for themselves or one of
@@ -20,6 +20,7 @@ import { withWhatsAppTables, WHATSAPP_TABLES_HINT, isMissingTable } from "@/lib/
 import { activeNumber } from "@/lib/whatsapp/config";
 import { serviceWindow, toWaId } from "@/lib/whatsapp/rules";
 import { adviserName, assertSendConfigured, parseSendRequest, sendInConversation } from "@/lib/whatsapp/send";
+import { scheduleWhatsAppAzzur } from "@/lib/whatsapp/azzur";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -175,6 +176,9 @@ export async function POST(req: NextRequest) {
 
     try {
       const message = await sendInConversation(conv, request, user.userId);
+      // A client who had already written (e.g. from a Meta ad) and just got an adviser:
+      // their AZZUR fiche can be created now.
+      if (existing && conv.ownerUserId) scheduleWhatsAppAzzur([conv.id]);
       return NextResponse.json({ conversationId: conv.id, message }, { status: 201 });
     } catch (error) {
       // The conversation exists and shows the failed message: say so, and where.

@@ -4,8 +4,9 @@
 // (src/lib/scope.ts), keyed on the conversation's owner:
 //   - conseiller : the conversations they own, and those they started from the app
 //                  (initiatedById), even if a coach later gave them to someone else;
-//   - coach      : their own (owned or started), and those of the conseillers
-//                  reporting directly to them;
+//   - coach      : their own (owned or started), those of the conseillers
+//                  reporting directly to them, and the unassigned queue (to take a
+//                  client for themselves or one of their conseillers);
 //   - admin      : every conversation, including the unassigned queue.
 // Every WhatsApp route goes through these functions.
 import type { Prisma } from "@prisma/client";
@@ -21,6 +22,7 @@ export function conversationScopeFor(user: SessionUser): Prisma.WaConversationWh
         { ownerUserId: user.userId },
         { initiatedById: user.userId },
         { owner: { superviseurId: user.userId, role: "CONSEILLER" } },
+        { ownerUserId: null },
       ],
     };
   }
@@ -50,7 +52,8 @@ export function canReply(user: SessionUser, conv: { ownerUserId: string | null }
 /**
  * Checks a (re)assignment. An admin may give any conversation to any active
  * conseiller or coach, or put it back in the queue (null). A coach may move a
- * conversation of their team to themselves or one of their direct reports.
+ * conversation of their team, or one from the unassigned queue, to themselves or
+ * one of their direct reports.
  */
 export async function assertCanAssign(
   user: SessionUser,
