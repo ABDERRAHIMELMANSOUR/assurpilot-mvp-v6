@@ -66,16 +66,59 @@ export const STATUS_LABEL: Record<string, string> = {
 // The approved templates. Their variables are filled in at send time; how many
 // each one takes is in WHATSAPP_TEMPLATE_PARAMS (JSON, e.g.
 // {"alm_confirmation_demande":2}) until the final wording is known.
-export const TEMPLATES = [
-  { name: "alm_confirmation_demande", label: "Confirmation de demande" },
-  { name: "alm_appel_sans_reponse", label: "Appel sans réponse" },
-  { name: "alm_appel_manque", label: "Appel manqué" },
-] as const;
+//
+// Each template belongs to one or more pôles (SANTE_ALM, AUTO_ALM, SANTE_CPA,
+// AUTO_CPA): an adviser only sees and sends the templates of their own pôle (their
+// team). The three ALM templates are Santé ALM, the only number in service.
+// WHATSAPP_TEMPLATES (JSON array) adds templates approved later in Meta, or changes the
+// pôles of an existing one, without a code change:
+//   [{"name":"alm_auto_confirmation","label":"Confirmation (Auto)","poles":["AUTO_ALM"]}]
+export const TEMPLATE_POLES = ["SANTE_ALM", "AUTO_ALM", "SANTE_CPA", "AUTO_CPA"] as const;
+export type TemplatePole = (typeof TEMPLATE_POLES)[number];
 
-export type TemplateName = (typeof TEMPLATES)[number]["name"];
+export type TemplateDef = { name: string; label: string; poles: TemplatePole[] };
 
-export function isTemplateName(name: string): name is TemplateName {
-  return TEMPLATES.some((t) => t.name === name);
+export const TEMPLATES: readonly TemplateDef[] = [
+  { name: "alm_confirmation_demande", label: "Confirmation de demande", poles: ["SANTE_ALM"] },
+  { name: "alm_appel_sans_reponse", label: "Appel sans réponse", poles: ["SANTE_ALM"] },
+  { name: "alm_appel_manque", label: "Appel manqué", poles: ["SANTE_ALM"] },
+];
+
+const NAME_RE = /^[a-z0-9_]{1,512}$/;
+
+/** The templates the app knows: the built-in ones, completed by WHATSAPP_TEMPLATES. */
+export function templateDefs(raw = process.env.WHATSAPP_TEMPLATES ?? ""): TemplateDef[] {
+  const out = new Map<string, TemplateDef>(TEMPLATES.map((t) => [t.name, { ...t, poles: [...t.poles] }]));
+  if (!raw.trim()) return [...out.values()];
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) throw new Error("not an array");
+    for (const item of parsed as Record<string, unknown>[]) {
+      const name = typeof item?.name === "string" ? item.name.trim() : "";
+      if (!NAME_RE.test(name)) continue;
+      const poles = Array.isArray(item.poles)
+        ? (item.poles as unknown[]).filter((p): p is TemplatePole => (TEMPLATE_POLES as readonly unknown[]).includes(p))
+        : out.get(name)?.poles ?? [];
+      if (!poles.length) continue;
+      const label = typeof item.label === "string" && item.label.trim() ? item.label.trim().slice(0, 80) : out.get(name)?.label ?? name;
+      out.set(name, { name, label, poles });
+    }
+  } catch {
+    console.error("[whatsapp] WHATSAPP_TEMPLATES is not a valid JSON array; ignored");
+  }
+  return [...out.values()];
+}
+
+export function isTemplateName(name: string): boolean {
+  return templateDefs().some((t) => t.name === name);
+}
+
+/**
+ * May this template be sent in a conversation of an adviser of `pole`? An adviser whose
+ * team names no pôle (or an unassigned conversation) is not restricted.
+ */
+export function templateAllowedFor(t: { poles: readonly string[] }, pole: string | null): boolean {
+  return !pole || t.poles.includes(pole);
 }
 
 /** Expected number of body variables per template, from the environment (default 0 = unknown, free). */

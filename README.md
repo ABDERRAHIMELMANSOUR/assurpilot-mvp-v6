@@ -1155,7 +1155,12 @@ Conversations WhatsApp avec les clients, dans l'application (`src/lib/whatsapp/`
   (`/{WABA}/message_templates`, cache 5 min) ; seuls les modèles approuvés s'envoient. La variable
   conseiller (`{{2}}` des modèles ALM, réglable par `WHATSAPP_TEMPLATE_ADVISER_PARAM`) est toujours remplie
   par le serveur avec « Prénom Nom » du conseiller de la conversation (l'expéditeur si elle n'est pas
-  attribuée), quoi que le navigateur envoie.
+  attribuée), quoi que le navigateur envoie. **Modèles par pôle** : chaque modèle déclare ses pôles
+  (`src/lib/whatsapp/rules.ts` ; les 3 modèles ALM sont Santé ALM). Un conseiller ne voit que ceux de son
+  pôle, et l'envoi d'un modèle d'un autre pôle est refusé par le serveur (400) ; coachs et administrateurs
+  voient la liste filtrée sur le pôle du conseiller de la conversation. Les modèles d'un nouveau pôle, une fois
+  approuvés chez Meta, se déclarent sans code dans `WHATSAPP_TEMPLATES`
+  (`[{"name":"auto_confirmation","label":"Auto - confirmation","poles":["AUTO_ALM"]}]`).
 - **Dispatching** (`src/lib/whatsapp/dispatch.ts`, pages « Dispatching WhatsApp ») : interrupteur général
   (administrateur) et un interrupteur par conseiller, désactivé par défaut, réglable par le coach pour son
   équipe (un par un ou « Tout activer ») et par l'admin pour tous. Activé, une **nouvelle** conversation
@@ -1181,8 +1186,9 @@ Conversations WhatsApp avec les clients, dans l'application (`src/lib/whatsapp/`
   du profil WhatsApp (« Jean Dupont » → prénom Jean, nom Dupont), sinon « Whatsapp Assurpilot » ; commentaire :
   date et début du premier message ; date de naissance et CP fictifs dérivés du numéro, comme pour les appels.
   Une fiche par conversation (`wa_conversations.azzur*`), journal `azzur_sends` (lien `WHATSAPP_<PÔLE>`).
-  Rien pour une conversation **créée** par « Nouvelle conversation » avant que le client écrive ; un client
-  qui avait déjà écrit (pub Meta…) puis qu'un conseiller relance par modèle garde sa fiche. Interrupteur
+  Rien pour une conversation **démarrée par un conseiller** (son premier message part avant celui du client,
+  même si le client répond dans la seconde) ; une conversation **ouverte par le client** (pub Meta, nouveau
+  contact…) part chez le conseiller attribué, même si un conseiller la relance ensuite par modèle. Interrupteur
   propre, **désactivé par défaut**, et l'interrupteur général de `/admin/azzur` doit être actif.
   **Clients sans fiche** : la carte liste les conversations clients des 30 derniers jours sans fiche, avec la
   raison (interrupteur coupé au moment du message, lien du pôle manquant, pas de conseiller, conseiller d'un

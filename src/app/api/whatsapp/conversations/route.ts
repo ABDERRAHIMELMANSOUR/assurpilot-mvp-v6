@@ -19,7 +19,7 @@ import { assertCanAssign, canReply, conversationScopeFor } from "@/lib/whatsapp/
 import { withWhatsAppTables, WHATSAPP_TABLES_HINT, isMissingTable } from "@/lib/whatsapp/tables";
 import { activeNumber } from "@/lib/whatsapp/config";
 import { serviceWindow, toWaId } from "@/lib/whatsapp/rules";
-import { adviserName, assertSendConfigured, parseSendRequest, sendInConversation } from "@/lib/whatsapp/send";
+import { adviserName, adviserPole, assertSendConfigured, parseSendRequest, sendInConversation } from "@/lib/whatsapp/send";
 import { scheduleWhatsAppAzzur } from "@/lib/whatsapp/azzur";
 
 export const runtime = "nodejs";
@@ -133,7 +133,8 @@ export async function POST(req: NextRequest) {
     // Everything is checked before anything is written.
     const request = await parseSendRequest(
       { type: "template", templateName: body.templateName, params: body.params },
-      await adviserName(ownerUserId ?? user.userId)
+      await adviserName(ownerUserId ?? user.userId),
+      await adviserPole(ownerUserId ?? user.userId)
     );
 
     const now = new Date();

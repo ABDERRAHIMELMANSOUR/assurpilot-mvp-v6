@@ -8,10 +8,10 @@
 // (POST /api/whatsapp/conversations) and sets the adviser variable itself.
 import { useEffect, useMemo, useState } from "react";
 import { HttpError, errorMessage, fetchJson } from "@/lib/fetchJson";
-import { toWaId } from "@/lib/whatsapp/rules";
+import { templateAllowedFor, toWaId } from "@/lib/whatsapp/rules";
 import WhatsAppTemplateFields, { emptyParams, templateReady, type TemplateInfo } from "@/components/ui/WhatsAppTemplateFields";
 
-type Person = { id: string; nom: string; prenom: string };
+type Person = { id: string; nom: string; prenom: string; pole?: string | null };
 
 export default function WhatsAppNewConversation({
   mode,
@@ -38,12 +38,13 @@ export default function WhatsAppNewConversation({
   const [error, setError] = useState("");
   const [existingId, setExistingId] = useState<string | null>(null);
 
-  const sendable = templates.filter((t) => t.sendable);
-  const template = sendable.find((t) => t.name === templateName) ?? null;
-  useEffect(() => { setParams(emptyParams(template)); }, [template]);
-
   const waId = toWaId(phone);
   const owner = mode === "conseiller" ? me : assignees.find((a) => a.id === ownerId) ?? null;
+  // Only the templates of the pôle of the conversation's adviser (Santé, Auto...).
+  const pole = (owner ?? me)?.pole ?? null;
+  const sendable = templates.filter((t) => t.sendable && templateAllowedFor(t, pole));
+  const template = sendable.find((t) => t.name === templateName) ?? null;
+  useEffect(() => { setParams(emptyParams(template)); }, [template]);
   // The adviser named in the message: the owner, or the sender for an unassigned conversation.
   const adviser = useMemo(() => {
     const p = owner ?? me;
@@ -123,10 +124,13 @@ export default function WhatsAppNewConversation({
               <option key={t.name} value={t.name}>{t.label} ({t.name})</option>
             ))}
           </select>
-          {templates.length > sendable.length && (
+          {templates.some((t) => !t.sendable && templateAllowedFor(t, pole)) && (
             <span className="text-[11px] text-slate-400">
-              Non approuvé(s) par Meta, donc masqué(s) : {templates.filter((t) => !t.sendable).map((t) => t.name).join(", ")}
+              Non approuvé(s) par Meta, donc masqué(s) : {templates.filter((t) => !t.sendable && templateAllowedFor(t, pole)).map((t) => t.name).join(", ")}
             </span>
+          )}
+          {sendable.length === 0 && (
+            <span className="text-[11px] text-amber-700">Aucun modèle approuvé pour le pôle de ce conseiller.</span>
           )}
         </label>
 
