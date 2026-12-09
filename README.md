@@ -1240,7 +1240,7 @@ Conversations WhatsApp avec les clients, dans l'application (`src/lib/whatsapp/`
   `wa_conversion_events` (+ colonnes `wa_conversations.initiatedById`, `wa_conversations.azzur*`,
   `wa_conversations.ad*/ctwaClid/lead*`, `wa_messages.mediaId/mediaMime/mediaFilename`) — créées par
   l'application au premier usage ; sinon `prisma/sql/011-whatsapp.sql`, `012-whatsapp-dispatch.sql`,
-  `013-whatsapp-azzur.sql` puis `014-whatsapp-leads.sql`.
+  `013-whatsapp-azzur.sql` puis `015-whatsapp-leads.sql`.
 - **Variables** : voir la section WhatsApp de `.env.example`.
 
 ### Import de fichiers d'appels

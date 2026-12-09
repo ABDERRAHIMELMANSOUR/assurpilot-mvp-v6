@@ -1,8 +1,8 @@
 -- WhatsApp: Meta ad of a client, lead qualification, Conversions API journal.
 -- Also run automatically on first use (src/lib/whatsapp/tables.ts).
-DO $wa014$
+DO $wa015$
 BEGIN
-  -- 014: Meta ad of a client (click to WhatsApp), lead qualification, Conversions API journal.
+  -- 015: Meta ad of a client (click to WhatsApp), lead qualification, Conversions API journal.
   ALTER TABLE public."wa_conversations" ADD COLUMN IF NOT EXISTS "adSourceId" TEXT;
   ALTER TABLE public."wa_conversations" ADD COLUMN IF NOT EXISTS "adSourceUrl" TEXT;
   ALTER TABLE public."wa_conversations" ADD COLUMN IF NOT EXISTS "adHeadline" TEXT;
@@ -26,4 +26,4 @@ BEGIN
   CREATE INDEX IF NOT EXISTS "wa_conversion_events_conversationId_createdAt_idx" ON public."wa_conversion_events"("conversationId", "createdAt");
   ALTER TABLE public."wa_conversion_events" ENABLE ROW LEVEL SECURITY;
 END
-$wa014$;
+$wa015$;

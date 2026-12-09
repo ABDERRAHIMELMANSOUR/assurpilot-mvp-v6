@@ -463,3 +463,44 @@ model HistoryAccessLog {
   @@index([actorId, createdAt])
   @@map("history_access_log")
 }
+
+// Two-factor authentication (TOTP, 6 digits) of one account, set up by an
+// administrator. NO ROW = NO 2FA. `enabled` = the code is required at every
+// sign-in. A row with enabled = false is an administrator's own set-up waiting
+// for its first code (so the admin cannot lock themselves out).
+// The secret is stored encrypted (AES-256-GCM, see src/lib/totp.ts), never in clear.
+model UserTwoFactor {
+  userId       String    @id
+  secretEnc    String
+  enabled      Boolean   @default(false)
+  // First code accepted from the app (sign-in or confirmation). Until then the
+  // administrator can display the QR code again; afterwards only a reset can.
+  confirmedAt  DateTime?
+  // When this secret was issued: sessions opened before a reset are closed.
+  secretSetAt  DateTime  @default(now())
+  // Last time step accepted, so a code can never be used twice.
+  lastUsedStep Int?
+  failedCount  Int       @default(0)
+  lockedUntil  DateTime?
+  updatedById  String?
+  updatedAt    DateTime  @default(now())
+
+  @@map("user_two_factor")
+}
+
+// Append-only journal of the 2FA: set-ups, resets, removals, failures, lockouts.
+model TwoFactorLog {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  // ENABLE | RESET | DISABLE | UNLOCK | CONFIRM | LOGIN_OK | LOGIN_FAIL | LOCKED
+  action    String
+  userId    String
+  userName  String   @default("")
+  actorId   String?
+  actorName String   @default("")
+  ip        String   @default("")
+
+  @@index([createdAt])
+  @@index([userId, createdAt])
+  @@map("two_factor_log")
+}
