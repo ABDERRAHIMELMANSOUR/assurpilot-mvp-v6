@@ -16,6 +16,7 @@ import { slotForPhoneNumberId } from "@/lib/whatsapp/config";
 import { nextStatus, preview } from "@/lib/whatsapp/rules";
 import { inboundMedia } from "@/lib/whatsapp/media";
 import { loadDispatchEnabled, lockDispatch, pickDispatchOwner } from "@/lib/whatsapp/dispatch";
+import { loadWaAzzurSettings, poleOfNumber } from "@/lib/whatsapp/azzur";
 
 // ─── Webhook payload (the parts we read) ─────────────────────────────────────
 type WaContact = { wa_id?: string; profile?: { name?: string } };
@@ -117,10 +118,10 @@ export async function findOwnerForPhone(nationalPhone: string): Promise<string |
 /**
  * Finds or creates the conversation for a client number. A new one goes to the
  * adviser chosen by the WhatsApp dispatching when it is on
- * (src/lib/whatsapp/dispatch.ts), otherwise to the first adviser who had this
+ * (src/lib/whatsapp/dispatch.ts, advisers of the number's pôle only), otherwise to the first adviser who had this
  * number on a call, otherwise to the admin queue.
  */
-export async function conversationFor(waId: string, clientName = "") {
+export async function conversationFor(waId: string, clientName = "", phoneNumberId = "") {
   const existing = await prisma.waConversation.findUnique({ where: { waId } });
   if (existing) return existing;
   const clientPhone = normalizePhone(waId);
@@ -132,7 +133,10 @@ export async function conversationFor(waId: string, clientName = "") {
         // Another webhook for the same client may have created it while we waited.
         const again = await tx.waConversation.findUnique({ where: { waId } });
         if (again) return again;
-        const pick = await pickDispatchOwner(tx, historyOwner);
+        // Only advisers of the pôle of the number the client wrote to: their AZZUR fiche
+        // can then be created at once (src/lib/whatsapp/azzur.ts).
+        const { poles } = await loadWaAzzurSettings();
+        const pick = await pickDispatchOwner(tx, historyOwner, poleOfNumber(phoneNumberId, poles));
         console.info(`[whatsapp] dispatch: new conversation -> ${pick.reason}`);
         return tx.waConversation.create({
           data: { waId, clientPhone, clientName, ownerUserId: pick.userId, assignedAt: pick.userId ? new Date() : null },
@@ -161,7 +165,7 @@ async function ingestInbound(
   if (await prisma.waMessage.findUnique({ where: { waMessageId: m.id }, select: { id: true } })) return { result: "duplicate" };
 
   const name = contacts.find((c) => cleanWaId(c.wa_id) === waId)?.profile?.name ?? "";
-  const conv = await conversationFor(waId, name);
+  const conv = await conversationFor(waId, name, phoneNumberId);
   const at = tsToDate(m.timestamp);
   const body = inboundText(m);
   const media = inboundMedia(m);

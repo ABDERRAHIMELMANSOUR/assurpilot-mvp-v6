@@ -1159,7 +1159,8 @@ Conversations WhatsApp avec les clients, dans l'application (`src/lib/whatsapp/`
 - **Dispatching** (`src/lib/whatsapp/dispatch.ts`, pages « Dispatching WhatsApp ») : interrupteur général
   (administrateur) et un interrupteur par conseiller, désactivé par défaut, réglable par le coach pour son
   équipe (un par un ou « Tout activer ») et par l'admin pour tous. Activé, une **nouvelle** conversation
-  entrante va au conseiller qui a déjà eu le client en appel s'il est activé, sinon tour à tour au conseiller
+  entrante va à un conseiller **du pôle du numéro** sur lequel le client écrit (Santé ALM pour le numéro actuel,
+  pour que sa fiche AZZUR parte tout de suite) : celui qui a déjà eu le client en appel s'il est activé, sinon tour à tour au conseiller
   activé servi il y a le plus longtemps ; personne d'activé : file « Non attribuées ». Rien n'est attribué à
   un conseiller désactivé. Indépendant des réglages d'appels (`AdvisorCallSettings`). Désactivé : règle
   ci-dessus (premier conseiller en appel, sinon la file).
