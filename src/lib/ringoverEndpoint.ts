@@ -17,7 +17,12 @@
 //     webhook key of the Ringover dashboard, set as RINGOVER_WEBHOOK_SECRET in Vercel.
 // Otherwise 401 and nothing is written. The on/off switch of /admin/keyyo applies.
 //
-// Only inbound, external calls whose ringing payload identifies a Keyyo standard line are admitted.
+// Admission of a ringing call:
+//   - TEMPORARY (default, until Keyyo gives a signal Ringover passes on): an inbound call whose
+//     number called is the number of an active adviser is admitted, like a call from the standard.
+//     Its standard line is the one of the adviser's team (else the number called).
+//   - STRICT (RINGOVER_STRICT_KEYYO=true in Vercel): only a ringing payload that identifies a
+//     Keyyo standard line is admitted — the PR #4 behaviour, back without a code change.
 // Status events can update an admitted call by its call_id. The journal records the origin decision.
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
@@ -33,6 +38,11 @@ import {
 
 // Active phone lines are useful for routing, but only these four numbers identify the standard.
 const STANDARD_NUMBERS = new Set(LINE_ROUTES.map((line) => line.numero));
+
+/** RINGOVER_STRICT_KEYYO=true: only calls proven to come from the Keyyo standard (PR #4). */
+function strictKeyyo(): boolean {
+  return /^(1|true|oui|yes|on)$/i.test((process.env.RINGOVER_STRICT_KEYYO ?? "").trim());
+}
 
 /** Active advisers by their number (national form), for assignment after admission. */
 async function loadAdviserPhones() {
@@ -104,8 +114,16 @@ export async function handleRingoverWebhook(req: NextRequest, endpoint: Ringover
   const journalParams = (params: Record<string, unknown>) => endpoint === "ringing" && ringing
     ? withRingingRoutingTrace(params, payload, STANDARD_NUMBERS, signingSecret ?? settings.token, settings.ringoverTrace)
     : params;
-  const origin = ringing ? keyyoStandardOrigin(n, STANDARD_NUMBERS) : null;
+  const keyyoOrigin = ringing ? keyyoStandardOrigin(n, STANDARD_NUMBERS) : null;
   const admitted = !ringing && n.callRef ? await findAdmittedRingoverCall(n.callRef, n.eventAt) : null;
+  const [standard, adviserPhones] = await Promise.all([loadStandardLines(), loadAdviserPhones()]);
+  const byNumber = n.called ? adviserPhones.get(n.called) ?? [] : [];
+  // Temporary admission by the adviser's number (see the header), unless strict mode is on.
+  let origin: { line: string; via: string } | null = keyyoOrigin;
+  if (ringing && !origin && !strictKeyyo() && byNumber.length) {
+    const teamLine = [...standard.values()].find((l) => byNumber.some((u) => u.teamId && u.teamId === l.teamId));
+    origin = { line: teamLine?.numero ?? n.called, via: "numéro d'un conseiller actif (temporaire)" };
+  }
   const standardNumber = origin?.line ?? admitted?.standardLine;
   const ringTime = n.eventAt ?? n.startedAt;
   const kept = {
@@ -118,7 +136,7 @@ export async function handleRingoverWebhook(req: NextRequest, endpoint: Ringover
   };
   if (!n.callRef || !standardNumber) {
     const reason = !n.callRef ? "identifiant d’appel Ringover absent"
-      : ringing ? "origine standard Keyyo non confirmée"
+      : ringing ? (strictKeyyo() ? "origine standard Keyyo non confirmée" : `numéro appelé ${n.called || "(absent)"} : ni une ligne du standard Keyyo, ni le numéro d'un conseiller actif`)
         : "aucune sonnerie du standard Keyyo admise";
     const outcome = reason + " : ignoré";
     console.log(`[ringover] ${endpoint} ${n.rawType} ${n.callRef ?? "-"} : ${outcome}`);
@@ -131,9 +149,7 @@ export async function handleRingoverWebhook(req: NextRequest, endpoint: Ringover
 
   // The adviser of the number called, when it is one person's (two accounts on one number: the
   // one of the standard line's team, else left to the usual matching).
-  const [standard, adviserPhones] = await Promise.all([loadStandardLines(), loadAdviserPhones()]);
   const line = standard.get(standardNumber);
-  const byNumber = n.called ? adviserPhones.get(n.called) ?? [] : [];
   const owner = byNumber.length === 1 ? byNumber[0]
     : byNumber.find((u) => line?.teamId && u.teamId === line.teamId) ?? null;
   n.lineCandidates = [standardNumber, ...n.lineCandidates.filter((x) => x !== standardNumber)];
