@@ -4,7 +4,8 @@
 //   { type: "text", body }                         — only inside the 24-hour window
 //   { type: "template", templateName, params[] }   — any time; the adviser variable
 //                                                   ({{2}}) is set by the server
-// Only the conversation's owner or an administrator may send.
+// The conversation's owner, their coach or an administrator may send; each message
+// records its sender.
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { forbidden, handleApiError, readJson, requireUser } from "@/lib/api";
@@ -20,7 +21,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     const user = await requireUser();
     const raw = await readJson(req);
     const conv = await withWhatsAppTables(() => loadVisibleConversation(user, params.id));
-    if (!canReply(user, conv)) throw forbidden("Seul le conseiller de ce client ou un administrateur peut écrire");
+    if (!canReply(user, conv)) throw forbidden("Seul le conseiller de ce client, son responsable ou un administrateur peut écrire");
     // The adviser named in a template is the client's conseiller (the sender for an unassigned conversation).
     const request = await parseSendRequest(
       raw,

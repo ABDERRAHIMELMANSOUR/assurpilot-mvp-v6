@@ -1140,9 +1140,10 @@ Conversations WhatsApp avec les clients, dans l'application (`src/lib/whatsapp/`
 - **Qui voit quoi** (`src/lib/whatsapp/scope.ts`, même règle que les appels) : le conseiller voit
   les conversations dont il est propriétaire et celles qu'il a lui-même lancées (`initiatedById`), même
   réattribuées ensuite (en lecture seule dans ce cas) ; le coach voit les siennes et celles de ses conseillers
-  directs (`superviseurId`), en lecture seule pour celles de ses conseillers, ainsi que la file
-  « Non attribuées » (pour attribuer le client à lui-même ou à un de ses conseillers) ; l'administrateur
-  voit tout, y compris cette file. Écrire : le propriétaire ou un administrateur.
+  directs (`superviseurId`), ainsi que la file « Non attribuées » (pour attribuer le client à lui-même ou
+  à un de ses conseillers) ; l'administrateur voit tout, y compris cette file. **Écrire** : le propriétaire,
+  son coach (conseiller direct) ou un administrateur, sans reprendre la conversation ; chaque message
+  sortant affiche son auteur (`wa_messages.sentById`), et les mêmes règles de fenêtre s'appliquent à tous.
 - **Propriétaire d'un client** : à la création de la conversation, le premier conseiller (ou coach)
   actif qui a eu ce numéro en appel — la personne du badge « Déjà contacté par ». Sinon, la
   conversation va dans la file non attribuée. L'admin attribue à n'importe qui ; un coach, à lui-même
@@ -1173,8 +1174,23 @@ Conversations WhatsApp avec les clients, dans l'application (`src/lib/whatsapp/`
   média ; le fichier est téléchargé chez Meta juste après (`waitUntil`), sinon à la première ouverture, et
   stocké dans `wa_media` (Meta le supprime après ~30 jours). `GET /api/whatsapp/media/:messageId` ne le sert
   qu'à qui voit la conversation (404 sinon). Affichage : image, lecteur audio, lecteur vidéo, lien de
-  téléchargement pour les documents (jamais affichés dans la page). Limite : 4 Mo par fichier (réponse
-  Vercel plafonnée à 4,5 Mo) ; au-delà, « trop volumineux ».
+  téléchargement pour les documents (jamais affichés dans la page), et un lien **Télécharger** sous chaque
+  fichier, images comprises (`?download=1`). Limite : 4 Mo par fichier (réponse Vercel plafonnée à 4,5 Mo) ;
+  au-delà, « trop volumineux ».
+- **Fichiers et vocaux envoyés** (`POST /api/whatsapp/conversations/:id/files`, `src/lib/whatsapp/outboundMedia.ts`) :
+  trombone, glisser-déposer ou coller une image, et bouton micro pour un message vocal, dans la fenêtre de 24 h
+  seulement. Formats acceptés par WhatsApp : JPEG/PNG (une autre image, ou une photo de plus de 4 Mo, est
+  convertie en JPEG par la page), PDF, Word, Excel, PowerPoint, texte, MP3/M4A/AAC/OGG, MP4. Le vocal
+  enregistré par Chrome/Edge (WebM) est réécrit en Ogg Opus, le format des notes vocales WhatsApp, sans
+  réencodage (`src/lib/whatsapp/webmToOgg.ts`). Le fichier est envoyé à Meta (`/{phone-number-id}/media`) et
+  gardé dans `wa_media`. 4 Mo au plus (requête Vercel plafonnée à 4,5 Mo).
+- **Leads Meta** (`src/lib/whatsapp/capi.ts`) : un client venu d'une publicité « click to WhatsApp » est
+  repéré par le `referral` de son message (annonce, titre, `ctwa_clid`) et marqué « Pub Meta ». Le
+  conseiller, son coach ou un administrateur le qualifie : Intéressé, Curieux ou Pas intéressé (filtre de la
+  liste, dont « Pub Meta à qualifier »). Une qualification associée à un événement (par défaut Intéressé →
+  `QualifiedLead`, réglable par `META_CAPI_EVENTS`) est envoyée à la **Conversions API** de Meta
+  (`action_source: business_messaging`, identifiant de clic seulement : ni nom, ni numéro, ni message), une
+  fois par client, et journalisée (`wa_conversion_events`). Désactivé tant que `META_CAPI_DATASET_ID` est vide.
 - **Fiches AZZUR par numéro / pôle** (`src/lib/whatsapp/azzur.ts`, carte de `/admin/whatsapp/config`) :
   chaque numéro WhatsApp appartient à un **pôle** (Santé ALM, Auto ALM, Santé CPA, Auto CPA ; ligne
   `whatsapp:pole:<phone_number_id>` dans `azzur_routes`, Santé ALM par défaut), et chaque pôle a **son lien
@@ -1205,9 +1221,12 @@ Conversations WhatsApp avec les clients, dans l'application (`src/lib/whatsapp/`
   (« Son WhatsApp », réglage gardé dans le navigateur) ; le même endroit propose d'autoriser les notifications
   du navigateur. Interrogation toutes les 10 s (pas de push sur Vercel), ralentie par le navigateur en
   arrière-plan ; le son ne peut jouer qu'après un premier clic dans la page (règle des navigateurs).
-- **Fenêtre de 24 h** (`src/lib/whatsapp/rules.ts`) : texte libre seulement dans les 24 h qui suivent le
-  dernier message du client **sur le numéro qui envoie** ; sinon un modèle (`alm_confirmation_demande`,
-  `alm_appel_sans_reponse`, `alm_appel_manque`). La route d'envoi refuse un texte hors fenêtre (409).
+- **Fenêtre de 24 h** (`src/lib/whatsapp/rules.ts`, `composerState`) : texte libre, fichiers et vocaux
+  seulement dans les 24 h qui suivent le dernier message du client **sur le numéro qui envoie** (« 24 h
+  ouverte ») ; sinon un modèle (« Modèle requis »). Un modèle envoyé fenêtre fermée (premier message ou
+  relance) met la conversation « En attente du client » : plus aucun envoi, modèle compris, jusqu'à sa
+  réponse, ou 24 h sans réponse (retour à « Modèle requis »). Dès que le client répond, la conversation
+  s'utilise comme un WhatsApp classique. Les routes d'envoi refusent le reste (409).
 - **Statuts** : `pending` → `sent` → `delivered` → `read`, ou `failed` avec le message d'erreur de Meta.
   Les statuts ne reviennent jamais en arrière quand Meta les envoie dans le désordre.
 - **Webhook** `GET|POST /api/whatsapp/webhook` : vérification Meta (`WHATSAPP_VERIFY_TOKEN`), puis
@@ -1217,9 +1236,11 @@ Conversations WhatsApp avec les clients, dans l'application (`src/lib/whatsapp/`
 - **Numéro principal / backup** (`/admin/whatsapp/config`, administrateur seul) : les deux numéros sont
   définis par variables d'environnement ; la bascule choisit le numéro d'envoi et est journalisée
   (`wa_switch_log`). Les deux numéros continuent de recevoir.
-- **Tables** : `wa_conversations`, `wa_messages`, `wa_switch_log`, `wa_dispatch`, `wa_media` (+ colonnes
-  `wa_conversations.initiatedById`, `wa_conversations.azzur*`, `wa_messages.mediaId/mediaMime/mediaFilename`) — créées par l'application au premier usage ; sinon
-  `prisma/sql/011-whatsapp.sql`, `012-whatsapp-dispatch.sql` puis `013-whatsapp-azzur.sql`.
+- **Tables** : `wa_conversations`, `wa_messages`, `wa_switch_log`, `wa_dispatch`, `wa_media`,
+  `wa_conversion_events` (+ colonnes `wa_conversations.initiatedById`, `wa_conversations.azzur*`,
+  `wa_conversations.ad*/ctwaClid/lead*`, `wa_messages.mediaId/mediaMime/mediaFilename`) — créées par
+  l'application au premier usage ; sinon `prisma/sql/011-whatsapp.sql`, `012-whatsapp-dispatch.sql`,
+  `013-whatsapp-azzur.sql` puis `014-whatsapp-leads.sql`.
 - **Variables** : voir la section WhatsApp de `.env.example`.
 
 ### Import de fichiers d'appels

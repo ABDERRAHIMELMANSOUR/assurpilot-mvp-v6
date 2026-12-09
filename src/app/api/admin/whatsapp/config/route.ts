@@ -6,6 +6,7 @@
 //         values), the webhook URL to paste into Meta, and the switch history.
 //   PUT : { activeSlot: "PRIMARY" | "BACKUP" } — switch the sending number.
 //         Incoming messages keep arriving on both numbers; only sending moves.
+import { capiConfig, capiEventMap } from "@/lib/whatsapp/capi";
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
@@ -39,6 +40,10 @@ async function state() {
     activeSlot,
     numbers: allNumbers(),
     status: configStatus(),
+    capi: (() => {
+      const c = capiConfig();
+      return { datasetId: c.datasetId !== "", wabaId: c.wabaId !== "", testMode: c.testCode !== "", events: capiEventMap() };
+    })(),
     webhookUrl: webhookUrl(),
     unassigned,
     history,

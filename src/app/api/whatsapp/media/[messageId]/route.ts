@@ -1,7 +1,7 @@
 // src/app/api/whatsapp/media/[messageId]/route.ts
 //
-// GET: the file (image, voice message, video, document) of a received WhatsApp
-// message — only for someone who may see its conversation (404 otherwise, as
+// GET: the file (image, voice message, video, document) of a WhatsApp message,
+// received or sent from the app (?download=1: as a download, whatever its type) — only for someone who may see its conversation (404 otherwise, as
 // for the conversation itself). Downloaded from Meta on first use if the
 // webhook could not do it (src/lib/whatsapp/media.ts).
 import { NextResponse } from "next/server";
@@ -15,20 +15,22 @@ import { ensureMedia, isInlineMime } from "@/lib/whatsapp/media";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-export async function GET(_req: NextRequest, { params }: { params: { messageId: string } }) {
+export async function GET(req: NextRequest, { params }: { params: { messageId: string } }) {
   try {
     const user = await requireUser();
     const msg = await withWhatsAppTables(() =>
       prisma.waMessage.findUnique({
         where: { id: params.messageId },
-        select: { id: true, conversationId: true, mediaId: true, mediaFilename: true },
+        select: { id: true, conversationId: true, mediaId: true, mediaMime: true, mediaFilename: true },
       })
     );
-    if (!msg?.mediaId) throw notFound("Fichier introuvable");
+    // A received file has Meta's media id; a sent one is stored with its message (and has a MIME type).
+    if (!msg || (!msg.mediaId && !msg.mediaMime)) throw notFound("Fichier introuvable");
     await loadVisibleConversation(user, msg.conversationId); // 404 outside the viewer's scope
 
     const media = await withWhatsAppTables(() => ensureMedia(msg.id));
-    if (!media?.data) {
+    if (!media) throw notFound("Fichier introuvable");
+    if (!media.data) {
       if (media?.error === "too_large") {
         return NextResponse.json({ error: "Fichier trop volumineux pour être affiché ici (plus de 4 Mo)" }, { status: 413 });
       }
@@ -41,8 +43,8 @@ export async function GET(_req: NextRequest, { params }: { params: { messageId: 
     }
 
     const mime = media.mime || "application/octet-stream";
-    const inline = isInlineMime(mime);
-    const name = (msg.mediaFilename || `whatsapp-${msg.id}`).replace(/[^\w.\- ]+/g, "_");
+    const inline = isInlineMime(mime) && req.nextUrl.searchParams.get("download") !== "1";
+    const name = (msg.mediaFilename || `whatsapp-${msg.id}${extensionFor(mime)}`).replace(/[^\w.\- ]+/g, "_");
     return new NextResponse(new Uint8Array(media.data), {
       headers: {
         "Content-Type": inline ? mime : "application/octet-stream",
@@ -57,4 +59,15 @@ export async function GET(_req: NextRequest, { params }: { params: { messageId: 
   } catch (error) {
     return handleApiError(error, "GET /api/whatsapp/media/[messageId]");
   }
+}
+
+const EXT: Record<string, string> = {
+  "image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp", "image/gif": ".gif",
+  "audio/ogg": ".ogg", "audio/mpeg": ".mp3", "audio/mp4": ".m4a", "audio/aac": ".aac", "audio/amr": ".amr",
+  "video/mp4": ".mp4", "video/3gpp": ".3gp", "application/pdf": ".pdf",
+};
+
+/** ".jpg" for an image/jpeg: a received photo has no file name, its download gets one. */
+function extensionFor(mime: string): string {
+  return EXT[mime.split(";")[0].trim().toLowerCase()] ?? "";
 }

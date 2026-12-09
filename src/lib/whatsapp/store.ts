@@ -35,6 +35,8 @@ type WaInbound = {
   interactive?: { button_reply?: { title?: string }; list_reply?: { title?: string } };
   reaction?: { emoji?: string };
   location?: { name?: string; address?: string; latitude?: number; longitude?: number };
+  // Set when the client wrote from a Meta "click to WhatsApp" ad.
+  referral?: { source_url?: string; source_id?: string; source_type?: string; headline?: string; ctwa_clid?: string };
 };
 type WaStatus = {
   id?: string;
@@ -155,6 +157,22 @@ export async function conversationFor(waId: string, clientName = "", phoneNumber
   }
 }
 
+function cut(v: unknown, max: number): string | null {
+  const t = typeof v === "string" ? v.trim() : "";
+  return t ? t.slice(0, max) : null;
+}
+
+/** The ad a client came from (Meta's referral), as conversation columns. */
+function adReferral(r: NonNullable<WaInbound["referral"]>, at: Date) {
+  return {
+    adSourceId: cut(r.source_id, 64),
+    adSourceUrl: cut(r.source_url, 500),
+    adHeadline: cut(r.headline, 200),
+    ctwaClid: cut(r.ctwa_clid, 500),
+    adReferralAt: at,
+  };
+}
+
 async function ingestInbound(
   phoneNumberId: string,
   m: WaInbound,
@@ -200,6 +218,8 @@ async function ingestInbound(
       unreadCount: { increment: 1 },
       ...(name && name !== conv.clientName ? { clientName: name } : {}),
       ...(newer ? { lastInboundAt: at, lastInboundPhoneNumberId: phoneNumberId } : {}),
+      // The latest ad click wins: it is the one a qualified lead is reported against.
+      ...(m.referral && (newer || !conv.adReferralAt) ? adReferral(m.referral, at) : {}),
       // A brand-new conversation has no preview yet (its lastMessageAt is its creation time).
       ...(!conv.lastMessagePreview || at >= conv.lastMessageAt ? { lastMessageAt: at, lastMessagePreview: preview(body) } : {}),
     },

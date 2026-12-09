@@ -5,12 +5,14 @@
 // sees is decided by the API (src/lib/whatsapp/scope.ts), never here:
 //   - conseiller : their own clients' conversations, and they answer them;
 //   - coach      : their team's conversations and the unassigned queue, filterable
-//                  by adviser, read-only except for their own clients; may assign
+//                  by adviser; answer in their advisers' conversations too; may assign
 //                  inside the team (including taking from the queue);
 //   - admin      : every conversation, the unassigned queue, assignment.
-// The composer follows the 24-hour rule: free text while the client's window is
-// open on the active number, otherwise one of the approved templates, with a
-// preview of the exact message. "Nouvelle conversation" writes first to a
+// The composer follows the 24-hour rule: free text, files and voice messages
+// while the client's window is open on the active number; after a template, nothing
+// until the client answers; otherwise one of the approved templates, with a
+// preview of the exact message. The adviser's coach and the administrators answer
+// in the adviser's conversations too; every message shows who wrote it. "Nouvelle conversation" writes first to a
 // client with a template (src/components/ui/WhatsAppNewConversation.tsx).
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
@@ -21,7 +23,8 @@ import WhatsAppTemplateFields, { emptyParams, templateReady, type TemplateInfo }
 import WhatsAppNewConversation from "@/components/ui/WhatsAppNewConversation";
 import { AZZUR_OUTCOME_LABEL } from "@/components/ui/WhatsAppAzzurCard";
 import { OPEN_EVENT, setOpenConversation } from "@/lib/whatsapp/notify";
-import { templateAllowedFor } from "@/lib/whatsapp/rules";
+import { COMPOSER_LABEL, LEAD_LABEL, LEAD_STATUSES, templateAllowedFor, type ComposerState, type LeadStatus } from "@/lib/whatsapp/rules";
+import { ACCEPT, PendingFile, VoiceRecorder, preparePickedFile } from "@/components/ui/WhatsAppAttach";
 
 type Mode = "conseiller" | "coach" | "admin";
 type Person = { id: string; nom: string; prenom: string };
@@ -37,6 +40,9 @@ type ConversationRow = {
   lastMessagePreview: string;
   unreadCount: number;
   windowOpen: boolean;
+  composerState: ComposerState;
+  fromAd: boolean;
+  leadStatus: LeadStatus | null;
 };
 
 type Message = {
@@ -49,6 +55,7 @@ type Message = {
   errorTitle: string | null;
   createdAt: string;
   media: { url: string; mime: string; filename: string | null } | null;
+  sentBy: { id: string; name: string; role: string } | null;
 };
 
 type Detail = {
@@ -56,7 +63,18 @@ type Detail = {
   messages: Message[];
   activeNumber: { slot: string; label: string; displayNumber: string };
   window: { open: boolean; closesAt: string | null };
+  composer: { state: ComposerState; awaitingUntil: string | null };
+  lead: {
+    fromAd: boolean;
+    adHeadline: string | null;
+    adSourceUrl: string | null;
+    adAt: string | null;
+    status: LeadStatus | null;
+    qualifiedAt: string | null;
+    conversions: { eventName: string; leadStatus: string; status: string; detail: string | null; createdAt: string }[];
+  };
   canReply: boolean;
+  canQualify: boolean;
   canAssign: boolean;
   azzur: { outcome: string; ficheId: string | null; at: string | null; detail: string | null } | null;
 };
@@ -83,8 +101,23 @@ function formatTime(iso: string): string {
         d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
 }
 
-/** A received image, voice message, video, document or sticker (served after a scope check). */
+/** An image, voice message, video, document or sticker, received or sent (served after a scope check). */
 function MediaView({ m }: { m: Message }) {
+  return (
+    <div>
+      <MediaBody m={m} />
+      {m.media && (
+        <div className="mt-1">
+          <a href={`${m.media.url}?download=1`} className="inline-flex items-center gap-1 text-[11px] text-slate-500 hover:text-brand-700 underline">
+            ⬇ Télécharger
+          </a>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function MediaBody({ m }: { m: Message }) {
   const [failed, setFailed] = useState(false);
   if (!m.media) return null;
   const { url, filename } = m.media;
@@ -117,13 +150,25 @@ function MediaView({ m }: { m: Message }) {
   }
   return (
     <a href={url} className="inline-flex items-center gap-1 text-sm text-brand-700 underline break-all">
-      📎 {filename || "Document"} (télécharger)
+      📎 {filename || "Document"}
     </a>
   );
 }
 
 /** "[Image]", "[Message vocal]"...: placeholder bodies, not shown next to the media itself. */
 const isPlaceholder = (body: string) => /^\[[^\]]*\]$/.test(body.trim());
+
+const STATE_CLASS: Record<ComposerState, string> = {
+  open: "border-emerald-200 text-emerald-700 bg-emerald-50",
+  awaiting_reply: "border-amber-200 text-amber-700 bg-amber-50",
+  template_required: "border-slate-200 text-slate-500",
+};
+
+const LEAD_CLASS: Record<LeadStatus, string> = {
+  INTERESSE: "border-emerald-300 text-emerald-800 bg-emerald-50",
+  CURIEUX: "border-sky-200 text-sky-700 bg-sky-50",
+  PAS_INTERESSE: "border-slate-300 text-slate-600 bg-slate-100",
+};
 
 function StatusMark({ status }: { status: string }) {
   const cls =
@@ -132,6 +177,43 @@ function StatusMark({ status }: { status: string }) {
     "text-slate-400";
   const mark = status === "pending" ? "…" : status === "sent" ? "✓" : status === "failed" ? "!" : "✓✓";
   return <span className={`ml-1 text-[11px] font-semibold ${cls}`} title={STATUS_LABEL[status] ?? status}>{mark}</span>;
+}
+
+/** Meta ad the client came from, and their qualification (sent to Meta when it maps to an event). */
+function LeadPanel({ detail, busy, note, onQualify }: { detail: Detail; busy: boolean; note: string; onQualify: (s: LeadStatus | null) => void }) {
+  const { lead } = detail;
+  if (!lead.fromAd && !lead.status && !detail.canQualify) return null;
+  const last = lead.conversions[0];
+  return (
+    <div className="mt-1 text-xs space-y-1">
+      {lead.fromAd && (
+        <p className="text-indigo-700">
+          Lead pub Meta{lead.adHeadline ? ` : « ${lead.adHeadline} »` : ""}
+          {lead.adAt ? ` (${formatTime(lead.adAt)})` : ""}
+        </p>
+      )}
+      <div className="flex flex-wrap items-center gap-1">
+        <span className="text-slate-500 mr-1">Qualification :</span>
+        {LEAD_STATUSES.map((l) => (
+          <button
+            key={l}
+            type="button"
+            disabled={busy || !detail.canQualify}
+            onClick={() => onQualify(lead.status === l ? null : l)}
+            className={`px-2 py-0.5 rounded-full border ${lead.status === l ? LEAD_CLASS[l] + " font-semibold" : "border-slate-200 text-slate-600 hover:bg-slate-50"}`}
+            title={lead.status === l ? "Cliquer pour retirer la qualification" : undefined}
+          >
+            {LEAD_LABEL[l]}
+          </button>
+        ))}
+      </div>
+      {(note || (last && lead.fromAd)) && (
+        <p className={note ? "text-slate-600" : last?.status === "sent" ? "text-emerald-700" : last?.status === "failed" ? "text-rose-700" : "text-slate-500"}>
+          {note || `Meta (${last!.eventName}) : ${last!.detail ?? last!.status} · ${formatTime(last!.createdAt)}`}
+        </p>
+      )}
+    </div>
+  );
 }
 
 export default function WhatsAppInbox({ mode }: { mode: Mode }) {
@@ -146,6 +228,7 @@ export default function WhatsAppInbox({ mode }: { mode: Mode }) {
   // Filters
   const [ownerFilter, setOwnerFilter] = useState(""); // "" = all, "__none" = unassigned (admin, coach)
   const [q, setQ] = useState("");
+  const [leadFilter, setLeadFilter] = useState(""); // "" | ad | todo | INTERESSE | CURIEUX | PAS_INTERESSE
 
   // Composer
   const [text, setText] = useState("");
@@ -154,6 +237,11 @@ export default function WhatsAppInbox({ mode }: { mode: Mode }) {
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState("");
   const [creating, setCreating] = useState(false);
+  const [pending, setPending] = useState<File | null>(null);
+  const [dragOver, setDragOver] = useState(false);
+  const [qualifying, setQualifying] = useState(false);
+  const [leadNote, setLeadNote] = useState("");
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const bottomRef = useRef<HTMLDivElement>(null);
 
@@ -162,9 +250,10 @@ export default function WhatsAppInbox({ mode }: { mode: Mode }) {
     if (ownerFilter === "__none") sp.set("unassigned", "1");
     else if (ownerFilter) sp.set("owner", ownerFilter);
     if (q.trim()) sp.set("q", q.trim());
+    if (leadFilter) sp.set("lead", leadFilter);
     const s = sp.toString();
     return "/api/whatsapp/conversations" + (s ? `?${s}` : "");
-  }, [ownerFilter, q]);
+  }, [ownerFilter, q, leadFilter]);
 
   const loadList = useCallback(async () => {
     try {
@@ -195,6 +284,8 @@ export default function WhatsAppInbox({ mode }: { mode: Mode }) {
   useEffect(() => {
     setDetail(null);
     setSendError("");
+    setPending(null);
+    setLeadNote("");
     if (selectedId) void loadDetail(selectedId);
   }, [selectedId, loadDetail]);
 
@@ -243,6 +334,52 @@ export default function WhatsAppInbox({ mode }: { mode: Mode }) {
       setSendError(errorMessage(err, "Envoi impossible."));
     } finally {
       setSending(false);
+      void loadDetail(selectedId);
+      void loadList();
+    }
+  }
+
+  async function pickFile(f: File | null | undefined) {
+    if (!f) return;
+    setSendError("");
+    const r = await preparePickedFile(f);
+    if ("error" in r) setSendError(r.error);
+    else setPending(r.file);
+  }
+
+  async function sendFile() {
+    if (!selectedId || !pending) return;
+    setSending(true); setSendError("");
+    try {
+      const form = new FormData();
+      form.append("file", pending, pending.name);
+      if (!pending.type.startsWith("audio/") && text.trim()) form.append("caption", text.trim());
+      await fetchJson(`/api/whatsapp/conversations/${selectedId}/files`, { method: "POST", body: form });
+      setPending(null);
+      if (!pending.type.startsWith("audio/")) setText("");
+    } catch (err) {
+      setSendError(errorMessage(err, "Envoi du fichier impossible."));
+    } finally {
+      setSending(false);
+      void loadDetail(selectedId);
+      void loadList();
+    }
+  }
+
+  async function qualify(status: LeadStatus | null) {
+    if (!selectedId) return;
+    setQualifying(true); setLeadNote("");
+    try {
+      const r = await fetchJson<{ meta: { status: string; detail: string } | null }>(`/api/whatsapp/conversations/${selectedId}/lead`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status }),
+      });
+      if (r.meta) setLeadNote(`Meta : ${r.meta.detail}`);
+    } catch (err) {
+      setLeadNote(errorMessage(err, "Qualification impossible."));
+    } finally {
+      setQualifying(false);
       void loadDetail(selectedId);
       void loadList();
     }
@@ -307,6 +444,12 @@ export default function WhatsAppInbox({ mode }: { mode: Mode }) {
               ))}
             </select>
           )}
+          <select className="input w-48" value={leadFilter} onChange={(e) => setLeadFilter(e.target.value)} title="Leads Meta">
+            <option value="">Tous les clients</option>
+            <option value="ad">Venus d&apos;une pub Meta</option>
+            <option value="todo">Pub Meta à qualifier</option>
+            {LEAD_STATUSES.map((l) => <option key={l} value={l}>{LEAD_LABEL[l]}</option>)}
+          </select>
           <input className="input w-56" placeholder="Nom ou numéro" value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
       </div>
@@ -352,9 +495,15 @@ export default function WhatsAppInbox({ mode }: { mode: Mode }) {
                 {mode === "conseiller" && c.initiatedByMe && c.owner?.id !== meta?.me?.id && (
                   <span className="text-[11px] text-slate-500">Suivie par {fullName(c.owner)}</span>
                 )}
-                <span className={`text-[10px] px-1.5 rounded-full border ${c.windowOpen ? "border-emerald-200 text-emerald-700 bg-emerald-50" : "border-slate-200 text-slate-500"}`}>
-                  {c.windowOpen ? "24 h ouverte" : "Modèle requis"}
+                <span className={`text-[10px] px-1.5 rounded-full border ${STATE_CLASS[c.composerState]}`}>
+                  {COMPOSER_LABEL[c.composerState]}
                 </span>
+                {c.fromAd && !c.leadStatus && (
+                  <span className="text-[10px] px-1.5 rounded-full border border-indigo-200 text-indigo-700 bg-indigo-50">Pub Meta</span>
+                )}
+                {c.leadStatus && (
+                  <span className={`text-[10px] px-1.5 rounded-full border ${LEAD_CLASS[c.leadStatus]}`}>{LEAD_LABEL[c.leadStatus]}</span>
+                )}
               </div>
             </button>
           ))}
@@ -392,6 +541,7 @@ export default function WhatsAppInbox({ mode }: { mode: Mode }) {
                       )}
                     </p>
                   )}
+                  <LeadPanel detail={detail} busy={qualifying} note={leadNote} onQualify={(st) => void qualify(st)} />
                 </div>
                 {detail.canAssign && meta && meta.assignees.length > 0 && (
                   <select
@@ -420,6 +570,7 @@ export default function WhatsAppInbox({ mode }: { mode: Mode }) {
                       {m.media && <div className="mb-1"><MediaView m={m} /></div>}
                       {!(m.media && isPlaceholder(m.body)) && <p className="text-slate-800">{m.body}</p>}
                       <p className="text-[11px] text-slate-400 text-right mt-0.5">
+                        {m.direction === "OUT" && m.sentBy && <span className="mr-1" title="Auteur du message">{m.sentBy.name} ·</span>}
                         {formatTime(m.createdAt)}
                         {m.direction === "OUT" && <StatusMark status={m.status} />}
                       </p>
@@ -434,26 +585,82 @@ export default function WhatsAppInbox({ mode }: { mode: Mode }) {
                 <p className="text-xs text-slate-500">
                   Envoi depuis {detail.activeNumber.label}
                   {detail.activeNumber.displayNumber ? ` (${detail.activeNumber.displayNumber})` : ""} ·{" "}
-                  {detail.window.open && detail.window.closesAt
+                  {detail.composer.state === "open" && detail.window.closesAt
                     ? `fenêtre 24 h ouverte jusqu'à ${formatTime(detail.window.closesAt)}`
-                    : "fenêtre 24 h fermée sur ce numéro : modèle uniquement"}
+                    : detail.composer.state === "awaiting_reply"
+                      ? "en attente de la réponse du client"
+                      : "fenêtre 24 h fermée sur ce numéro : modèle uniquement"}
                 </p>
                 {!detail.canReply ? (
-                  <p className="text-sm text-slate-500">Lecture seule : seul le conseiller de ce client ou un administrateur peut écrire.</p>
+                  <p className="text-sm text-slate-500">
+                    Lecture seule : seul le conseiller de ce client, son responsable ou un administrateur peut écrire.
+                  </p>
+                ) : detail.composer.state === "awaiting_reply" ? (
+                  <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+                    Un message a été envoyé au client : la conversation s&apos;ouvrira dès qu&apos;il répondra. Aucun autre envoi
+                    n&apos;est possible d&apos;ici là.
+                    {detail.composer.awaitingUntil && (
+                      <> Sans réponse, un nouveau modèle pourra être envoyé à partir du {formatTime(detail.composer.awaitingUntil)}.</>
+                    )}
+                  </div>
                 ) : (
                   <>
-                    {detail.window.open && (
-                      <div className="flex gap-2">
-                        <textarea
-                          className="input flex-1 min-h-[44px]"
-                          rows={2}
-                          placeholder="Votre message…"
-                          value={text}
-                          onChange={(e) => setText(e.target.value)}
-                        />
-                        <button className="btn btn-primary self-end" disabled={sending || !text.trim()} onClick={() => void send("text")}>
-                          Envoyer
-                        </button>
+                    {detail.composer.state === "open" && (
+                      <div
+                        className={`space-y-2 rounded-lg ${dragOver ? "ring-2 ring-brand-300 bg-brand-50" : ""}`}
+                        onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
+                        onDragLeave={() => setDragOver(false)}
+                        onDrop={(e) => { e.preventDefault(); setDragOver(false); void pickFile(e.dataTransfer.files?.[0]); }}
+                      >
+                        {pending && <PendingFile file={pending} onRemove={() => setPending(null)} />}
+                        <div className="flex gap-2">
+                          <input
+                            ref={fileInputRef}
+                            type="file"
+                            accept={ACCEPT}
+                            className="hidden"
+                            onChange={(e) => { void pickFile(e.target.files?.[0]); e.target.value = ""; }}
+                          />
+                          <button
+                            type="button"
+                            className="btn btn-secondary self-end"
+                            title="Joindre une image, un document, un audio ou une vidéo (4 Mo au plus)"
+                            disabled={sending}
+                            onClick={() => fileInputRef.current?.click()}
+                          >
+                            📎
+                          </button>
+                          <textarea
+                            className="input flex-1 min-h-[44px]"
+                            rows={2}
+                            placeholder={pending && !pending.type.startsWith("audio/") ? "Légende (facultative)…" : "Votre message… (Entrée pour envoyer, Maj+Entrée pour aller à la ligne)"}
+                            value={text}
+                            onChange={(e) => setText(e.target.value)}
+                            onPaste={(e) => {
+                              const f = Array.from(e.clipboardData.files ?? [])[0];
+                              if (f) { e.preventDefault(); void pickFile(f); }
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                                e.preventDefault();
+                                if (sending) return;
+                                if (pending) void sendFile();
+                                else if (text.trim()) void send("text");
+                              }
+                            }}
+                          />
+                          <VoiceRecorder disabled={sending || !!pending} onRecorded={(f) => setPending(f)} onError={setSendError} />
+                          <button
+                            className="btn btn-primary self-end"
+                            disabled={sending || (!pending && !text.trim())}
+                            onClick={() => void (pending ? sendFile() : send("text"))}
+                          >
+                            {sending ? "Envoi…" : "Envoyer"}
+                          </button>
+                        </div>
+                        <p className="text-[11px] text-slate-400">
+                          Glissez-déposez ou collez une image ici. Images, PDF, Word, Excel, audio et vidéos MP4, 4 Mo au plus.
+                        </p>
                       </div>
                     )}
                     <div className="space-y-2">

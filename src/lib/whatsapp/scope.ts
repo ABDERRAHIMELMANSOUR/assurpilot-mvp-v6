@@ -40,13 +40,21 @@ export async function loadVisibleConversation(user: SessionUser, id: string) {
 }
 
 /**
- * Who may WRITE in a conversation: its owner, or an administrator.
- * A coach reads their team's chats but does not answer in an adviser's place.
+ * Who may WRITE in a conversation: its owner; an administrator; the owner's coach
+ * (the conseiller reports directly to them), who answers in the adviser's
+ * conversation without taking it over. Every message keeps who sent it (sentById).
  * Whoever started a conversation that was then given to someone else keeps
- * reading it, but only the new owner answers the client.
+ * reading it, but only the new owner (or their coach) answers the client.
+ * An unassigned conversation: an administrator, or a coach once they have taken it.
  */
-export function canReply(user: SessionUser, conv: { ownerUserId: string | null }): boolean {
-  return user.role === "ADMINISTRATEUR" || (conv.ownerUserId !== null && conv.ownerUserId === user.userId);
+export function canReply(
+  user: SessionUser,
+  conv: { ownerUserId: string | null; owner?: { role: string; superviseurId: string | null } | null }
+): boolean {
+  if (user.role === "ADMINISTRATEUR") return true;
+  if (conv.ownerUserId === null) return false;
+  if (conv.ownerUserId === user.userId) return true;
+  return user.role === "SUPERVISEUR" && !!conv.owner && isDirectReport(user.userId, conv.owner);
 }
 
 /**

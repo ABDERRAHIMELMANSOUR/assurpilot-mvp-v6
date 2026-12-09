@@ -30,6 +30,47 @@ export function serviceWindow(
   return { open: sameNumber && closesAt.getTime() > now.getTime(), closesAt: sameNumber ? closesAt : null };
 }
 
+/**
+ * What the adviser may send now:
+ *   - "open"              : the client's 24-hour window is open: text, files, voice, templates;
+ *   - "awaiting_reply"    : the adviser sent a template while the window was closed (first
+ *                           message, or relaunch), less than 24 h ago: nothing more until
+ *                           the client answers, so a client who has not replied is never
+ *                           sent a second message;
+ *   - "template_required" : the window is closed and nothing is pending: one template only.
+ * `lastOutAt` is the adviser's last message that did not fail.
+ */
+export type ComposerState = "open" | "awaiting_reply" | "template_required";
+
+export function composerState(
+  conv: { lastInboundAt: Date | string | null; lastInboundPhoneNumberId: string | null },
+  lastOutAt: Date | string | null,
+  sendingPhoneNumberId: string,
+  now: Date = new Date()
+): { state: ComposerState; window: WindowState; awaitingUntil: Date | null } {
+  const window = serviceWindow(conv, sendingPhoneNumberId, now);
+  if (window.open) return { state: "open", window, awaitingUntil: null };
+  if (lastOutAt) {
+    const out = new Date(lastOutAt).getTime();
+    const lastIn = conv.lastInboundAt ? new Date(conv.lastInboundAt).getTime() : null;
+    const until = out + SERVICE_WINDOW_MS;
+    // Only a message sent while the window was closed (a first template, or a relaunch after
+    // 24 h without reply) waits for the client; a reply sent inside the window does not.
+    const sentWindowClosed =
+      lastIn === null || out >= lastIn + SERVICE_WINDOW_MS || conv.lastInboundPhoneNumberId !== sendingPhoneNumberId;
+    if (sentWindowClosed && until > now.getTime()) {
+      return { state: "awaiting_reply", window, awaitingUntil: new Date(until) };
+    }
+  }
+  return { state: "template_required", window, awaitingUntil: null };
+}
+
+export const COMPOSER_LABEL: Record<ComposerState, string> = {
+  open: "24 h ouverte",
+  awaiting_reply: "En attente du client",
+  template_required: "Modèle requis",
+};
+
 // ─── Message statuses ────────────────────────────────────────────────────────
 //
 // Outgoing: pending (saved, not yet accepted by Meta) -> sent -> delivered -> read,
@@ -182,4 +223,16 @@ export function toWaId(input: string): string {
   // French numbers: exactly 33 + 9 digits, never "330...".
   if (digits.startsWith("33") && !/^33[1-9]\d{8}$/.test(digits)) return "";
   return /^[1-9]\d{7,14}$/.test(digits) ? digits : "";
+}
+
+// ─── Lead qualification (clients who came from a Meta ad) ───────────────────
+export const LEAD_STATUSES = ["INTERESSE", "CURIEUX", "PAS_INTERESSE"] as const;
+export type LeadStatus = (typeof LEAD_STATUSES)[number];
+export const LEAD_LABEL: Record<LeadStatus, string> = {
+  INTERESSE: "Intéressé",
+  CURIEUX: "Curieux",
+  PAS_INTERESSE: "Pas intéressé",
+};
+export function isLeadStatus(v: unknown): v is LeadStatus {
+  return typeof v === "string" && (LEAD_STATUSES as readonly string[]).includes(v);
 }

@@ -14,6 +14,7 @@ type Config = {
   activeSlot: "PRIMARY" | "BACKUP";
   numbers: Num[];
   status: { accessToken: boolean; appSecret: boolean; verifyToken: boolean; publicBaseUrl: boolean; graphVersion: string; templateLanguage: string };
+  capi?: { datasetId: boolean; wabaId: boolean; testMode: boolean; events: Record<string, string> };
   webhookUrl: string | null;
   unassigned: number;
   history: { id: string; createdAt: string; fromSlot: string; toSlot: string; actorName: string }[];
@@ -137,6 +138,17 @@ export default function WhatsAppConfigPage() {
               <Check ok={cfg.status.appSecret} label="WHATSAPP_APP_SECRET" hint="vérifie la signature des webhooks" />
               <Check ok={cfg.status.verifyToken} label="WHATSAPP_VERIFY_TOKEN" hint="jeton choisi, saisi aussi dans Meta" />
               <Check ok={cfg.status.publicBaseUrl} label="WHATSAPP_PUBLIC_BASE_URL" hint="URL de production" />
+              {cfg.capi && (
+                <>
+                  <Check
+                    ok={cfg.capi.datasetId && cfg.capi.wabaId}
+                    label="META_CAPI_DATASET_ID"
+                    hint={`leads qualifiés envoyés à Meta (Conversions API) : ${
+                      Object.entries(cfg.capi.events).map(([k, v]) => `${k} → ${v}`).join(", ") || "aucun"
+                    }${cfg.capi.testMode ? " · mode test" : ""}${cfg.capi.wabaId ? "" : " · WHATSAPP_WABA_ID manquant"}`}
+                  />
+                </>
+              )}
             </ul>
             <p className="text-xs text-slate-500 mt-3">
               Graph API {cfg.status.graphVersion} · langue des modèles « {cfg.status.templateLanguage} » ·{" "}

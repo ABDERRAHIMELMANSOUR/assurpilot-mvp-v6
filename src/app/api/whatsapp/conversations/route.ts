@@ -2,7 +2,9 @@
 //
 // GET : the conversations the viewer may see (src/lib/whatsapp/scope.ts), most
 //       recent first. Filters: ?owner=<userId> (a coach's adviser, or anyone for an
-//       admin), ?unassigned=1 (admin, coach: the queue), ?q= (number or name).
+//       admin), ?unassigned=1 (admin, coach: the queue), ?q= (number or name),
+//       ?lead=ad (clients from a Meta ad) | todo (from an ad, not qualified yet) |
+//       INTERESSE | CURIEUX | PAS_INTERESSE.
 // POST: "Nouvelle conversation" — write first to a client with an approved template.
 //       { phone, clientName?, ownerUserId?, templateName, params[] }
 //       Owner: a conseiller writes for themselves; a coach for themselves or one of
@@ -18,8 +20,8 @@ import { normalizePhone } from "@/lib/phone";
 import { assertCanAssign, canReply, conversationScopeFor } from "@/lib/whatsapp/scope";
 import { withWhatsAppTables, WHATSAPP_TABLES_HINT, isMissingTable } from "@/lib/whatsapp/tables";
 import { activeNumber } from "@/lib/whatsapp/config";
-import { serviceWindow, toWaId } from "@/lib/whatsapp/rules";
-import { adviserName, adviserPole, assertSendConfigured, parseSendRequest, sendInConversation } from "@/lib/whatsapp/send";
+import { composerState, isLeadStatus, toWaId } from "@/lib/whatsapp/rules";
+import { adviserName, adviserPole, assertSendConfigured, lastOutboundAtMany, parseSendRequest, sendInConversation } from "@/lib/whatsapp/send";
 import { scheduleWhatsAppAzzur } from "@/lib/whatsapp/azzur";
 
 export const runtime = "nodejs";
@@ -36,6 +38,11 @@ export async function GET(req: NextRequest) {
     const owner = p.get("owner");
     if (owner) clauses.push({ ownerUserId: owner });
     if (p.get("unassigned") === "1") clauses.push({ ownerUserId: null });
+    const lead = p.get("lead");
+    const fromAd: Prisma.WaConversationWhereInput = { OR: [{ ctwaClid: { not: null } }, { adSourceId: { not: null } }] };
+    if (lead === "ad") clauses.push(fromAd);
+    else if (lead === "todo") clauses.push(fromAd, { leadStatus: null });
+    else if (isLeadStatus(lead)) clauses.push({ leadStatus: lead });
     const q = (p.get("q") ?? "").trim();
     if (q) {
       const digits = q.replace(/\D/g, "");
@@ -58,10 +65,13 @@ export async function GET(req: NextRequest) {
       ),
       activeNumber(),
     ]);
+    const lastOut = await lastOutboundAtMany(rows.map((c) => c.id));
 
     return NextResponse.json({
       activeSlot: number.slot,
-      conversations: rows.map((c) => ({
+      conversations: rows.map((c) => {
+        const state = composerState(c, lastOut.get(c.id) ?? null, number.phoneNumberId).state;
+        return {
         id: c.id,
         waId: c.waId,
         clientPhone: c.clientPhone,
@@ -71,8 +81,12 @@ export async function GET(req: NextRequest) {
         lastMessageAt: c.lastMessageAt,
         lastMessagePreview: c.lastMessagePreview,
         unreadCount: c.unreadCount,
-        windowOpen: serviceWindow(c, number.phoneNumberId).open,
-      })),
+        windowOpen: state === "open",
+        composerState: state,
+        fromAd: !!(c.ctwaClid || c.adSourceId),
+        leadStatus: c.leadStatus,
+        };
+      }),
     });
   } catch (error) {
     if (isMissingTable(error)) return NextResponse.json({ error: WHATSAPP_TABLES_HINT }, { status: 503 });
@@ -110,7 +124,9 @@ export async function POST(req: NextRequest) {
 
     await assertSendConfigured();
 
-    const existing = await withWhatsAppTables(() => prisma.waConversation.findUnique({ where: { waId } }));
+    const existing = await withWhatsAppTables(() =>
+      prisma.waConversation.findUnique({ where: { waId }, include: { owner: { select: { role: true, superviseurId: true } } } })
+    );
     let visible = false;
     if (existing) {
       visible = !!(await prisma.waConversation.findFirst({
