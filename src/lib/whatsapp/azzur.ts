@@ -150,7 +150,13 @@ type ConvForAzzur = {
 };
 
 /** The client's first message: when, to which business number, and its text. */
-export type FirstInbound = { at: Date; phoneNumberId: string; body: string };
+export type FirstInbound = {
+  at: Date;
+  phoneNumberId: string;
+  body: string;
+  /** Our first message in the conversation (template of "Nouvelle conversation"...), if any. */
+  firstOutAt: Date | null;
+};
 
 /** A "pending" claim older than this was cut off (the function stopped): it may be taken again. */
 export const STALE_PENDING_MS = 10 * 60 * 1000;
@@ -161,6 +167,16 @@ export const STALE_PENDING_MS = 10 * 60 * 1000;
  * ours, hence the margin; nobody reads and answers a WhatsApp message within it.
  */
 const CLIENT_FIRST_MARGIN_MS = 2_000;
+
+/**
+ * Did our message come before the client's first one? Our first message is the best
+ * clue (its time is ours, to the millisecond); the conversation's creation time is
+ * the fallback when it has none (its send was refused before being recorded).
+ */
+function startedByUs(conv: { createdAt: Date }, first: FirstInbound): boolean {
+  if (first.firstOutAt) return first.firstOutAt.getTime() < first.at.getTime() + CLIENT_FIRST_MARGIN_MS;
+  return first.at.getTime() > conv.createdAt.getTime() + CLIENT_FIRST_MARGIN_MS;
+}
 
 export function isStalePending(conv: { azzurOutcome: string | null; azzurSentAt: Date | null }, now = new Date()): boolean {
   return conv.azzurOutcome === "pending" && !!conv.azzurSentAt && now.getTime() - conv.azzurSentAt.getTime() > STALE_PENDING_MS;
@@ -176,7 +192,15 @@ export async function firstInboundOf(conversationIds: string[]): Promise<Map<str
     distinct: ["conversationId"],
     select: { conversationId: true, createdAt: true, phoneNumberId: true, body: true },
   });
-  for (const r of rows) out.set(r.conversationId, { at: r.createdAt, phoneNumberId: r.phoneNumberId ?? "", body: r.body ?? "" });
+  const outs = await prisma.waMessage.groupBy({
+    by: ["conversationId"],
+    where: { conversationId: { in: conversationIds }, direction: "OUT" },
+    _min: { createdAt: true },
+  });
+  const firstOut = new Map(outs.map((o) => [o.conversationId, o._min.createdAt]));
+  for (const r of rows) {
+    out.set(r.conversationId, { at: r.createdAt, phoneNumberId: r.phoneNumberId ?? "", body: r.body ?? "", firstOutAt: firstOut.get(r.conversationId) ?? null });
+  }
   return out;
 }
 
@@ -191,7 +215,7 @@ export async function firstInboundOf(conversationIds: string[]): Promise<Map<str
 export function whyNoFiche(conv: ConvForAzzur, ownerTeam: string | null | undefined, first: FirstInbound | undefined, pole: RouteKey): string | null {
   if (conv.azzurSentAt && !isStalePending(conv)) return "fiche déjà traitée";
   if (!first) return "le client n'a pas encore écrit";
-  if (conv.initiatedById && first.at.getTime() > conv.createdAt.getTime() + CLIENT_FIRST_MARGIN_MS) return "conversation lancée par un conseiller";
+  if (conv.initiatedById && startedByUs(conv, first)) return "conversation lancée par un conseiller";
   if (!conv.ownerUserId) return "pas encore de conseiller";
   if (routeKeyFor(ownerTeam ?? null, null) !== pole) return `conseiller hors pôle ${ROUTE_LABEL[pole]}`;
   return null;

@@ -4,13 +4,13 @@
 // body text with its {{1}}, {{2}} ... placeholders, so the app can show the
 // exact message before it is sent.
 //
-// Only the templates listed in TEMPLATES (src/lib/whatsapp/rules.ts) can be sent
+// Only the templates of templateDefs() (src/lib/whatsapp/rules.ts) can be sent
 // from the app. Meta is asked for their details through the WhatsApp Business
 // Account (WHATSAPP_WABA_ID); the answer is kept 5 minutes. If Meta cannot be
 // reached (no token yet, network), the list falls back to the static names with
 // the variable counts of WHATSAPP_TEMPLATE_PARAMS and no body text.
 import { accessToken, graphVersion, templateLanguage, waNumber } from "@/lib/whatsapp/config";
-import { TEMPLATES, countPlaceholders, templateParamCounts } from "@/lib/whatsapp/rules";
+import { countPlaceholders, templateDefs, templateParamCounts, type TemplatePole } from "@/lib/whatsapp/rules";
 
 export { renderTemplate } from "@/lib/whatsapp/rules";
 
@@ -30,6 +30,8 @@ export type TemplateInfo = {
   adviserParam: number | null;
   /** Sendable: approved by Meta, or Meta's status is unknown. */
   sendable: boolean;
+  /** The pôles whose advisers may use it (src/lib/whatsapp/rules.ts). */
+  poles: TemplatePole[];
 };
 
 const CACHE_MS = 5 * 60 * 1000;
@@ -42,7 +44,7 @@ let cache: { at: number; list: TemplateInfo[]; fromMeta: boolean } | null = null
  * e.g. {"alm_appel_manque":2}; 0 turns it off for a template.
  */
 export function adviserParamIndexes(raw = process.env.WHATSAPP_TEMPLATE_ADVISER_PARAM ?? ""): Record<string, number> {
-  const out: Record<string, number> = Object.fromEntries(TEMPLATES.map((t) => [t.name, 2]));
+  const out: Record<string, number> = Object.fromEntries(templateDefs().map((t) => [t.name, 2]));
   if (!raw.trim()) return out;
   try {
     const parsed = JSON.parse(raw) as Record<string, unknown>;
@@ -89,7 +91,7 @@ function build(meta: MetaTemplate[] | null): TemplateInfo[] {
   const counts = templateParamCounts();
   const adviser = adviserParamIndexes();
   const lang = templateLanguage();
-  return TEMPLATES.map((t) => {
+  return templateDefs().map((t) => {
     // Several languages may exist for one name: the configured one first.
     const candidates = (meta ?? []).filter((m) => m.name === t.name);
     const m = candidates.find((c) => c.language === lang) ?? candidates[0];
@@ -107,6 +109,7 @@ function build(meta: MetaTemplate[] | null): TemplateInfo[] {
       params,
       adviserParam: idx > 0 && (params === null || idx <= params) ? idx : null,
       sendable: status === null || status === "APPROVED",
+      poles: t.poles,
     };
   });
 }

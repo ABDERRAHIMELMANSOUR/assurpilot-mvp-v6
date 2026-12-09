@@ -11,14 +11,16 @@
 //     it for themselves and their direct reports, possibly for the whole team at
 //     once; an administrator for everyone.
 //
-// When the global switch is on, a new conversation goes to:
-//   1. the adviser who already had this client on a call, if their WhatsApp
-//      dispatching is on and their account is active;
-//   2. otherwise, in turn, the active adviser who was given a conversation
-//      longest ago (never = first), so the load stays even;
-//   3. nobody active: the admin queue. Nothing ever goes to a switched-off adviser.
+// When the global switch is on, a new conversation goes to an adviser of the pôle of
+// the WhatsApp number the client wrote to (Santé ALM, Auto ALM...: their team):
+//   1. the adviser who already had this client on a call, if of that pôle, their
+//      WhatsApp dispatching is on and their account is active;
+//   2. otherwise, in turn, the active adviser of that pôle who was given a
+//      conversation longest ago (never = first), so the load stays even;
+//   3. nobody active in that pôle: the "Non attribuées" queue. Nothing ever goes to a switched-off adviser.
 //
 // Only new conversations are dispatched: an existing one keeps its owner.
+import { routeKeyFor, type RouteKey } from "@/lib/azzurRouting";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { forbidden, notFound, type SessionUser } from "@/lib/api";
@@ -52,27 +54,30 @@ export async function lockDispatch(tx: Tx): Promise<void> {
  * The owner of a new conversation under dispatching (call inside the locked
  * transaction), or null for the admin queue. Records the assignment time so
  * the next pick moves on to someone else.
+ *
+ * Only advisers of the conversation's pôle are picked (the pôle of the WhatsApp
+ * number the client wrote to, src/lib/whatsapp/azzur.ts): a client of the Santé ALM
+ * number goes to a Santé ALM adviser, so their AZZUR fiche can be created at once.
+ * The adviser who already had the client on a call comes first, if of that pôle.
  */
-export async function pickDispatchOwner(tx: Tx, historyOwnerId: string | null): Promise<{ userId: string | null; reason: "history" | "round-robin" | "queue" }> {
+export async function pickDispatchOwner(
+  tx: Tx,
+  historyOwnerId: string | null,
+  pole: RouteKey
+): Promise<{ userId: string | null; reason: "history" | "round-robin" | "queue" }> {
   const now = new Date();
-  if (historyOwnerId) {
-    const ok = await tx.$queryRaw<{ userId: string }[]>(Prisma.sql`
-      SELECT d."userId" FROM wa_dispatch d JOIN users u ON u.id = d."userId"
-      WHERE d."userId" = ${historyOwnerId} AND d."isActive" = true AND u."isActive" = true
-        AND u.role IN ('CONSEILLER', 'SUPERVISEUR')`);
-    if (ok.length) {
-      await tx.waDispatch.update({ where: { userId: historyOwnerId }, data: { lastAssignedAt: now } });
-      return { userId: historyOwnerId, reason: "history" };
-    }
-  }
-  const next = await tx.$queryRaw<{ userId: string }[]>(Prisma.sql`
-    SELECT d."userId" FROM wa_dispatch d JOIN users u ON u.id = d."userId"
+  const candidates = await tx.$queryRaw<{ userId: string; team: string | null }[]>(Prisma.sql`
+    SELECT d."userId", t.nom AS team
+    FROM wa_dispatch d
+    JOIN users u ON u.id = d."userId"
+    LEFT JOIN teams t ON t.id = u."teamId"
     WHERE d."isActive" = true AND u."isActive" = true AND u.role IN ('CONSEILLER', 'SUPERVISEUR')
-    ORDER BY d."lastAssignedAt" ASC NULLS FIRST, d."userId" ASC
-    LIMIT 1`);
-  if (!next.length) return { userId: null, reason: "queue" };
-  await tx.waDispatch.update({ where: { userId: next[0].userId }, data: { lastAssignedAt: now } });
-  return { userId: next[0].userId, reason: "round-robin" };
+    ORDER BY d."lastAssignedAt" ASC NULLS FIRST, d."userId" ASC`);
+  const ofPole = candidates.filter((c) => routeKeyFor(c.team, null) === pole);
+  const pick = (historyOwnerId && ofPole.find((c) => c.userId === historyOwnerId)) || ofPole[0];
+  if (!pick) return { userId: null, reason: "queue" };
+  await tx.waDispatch.update({ where: { userId: pick.userId }, data: { lastAssignedAt: now } });
+  return { userId: pick.userId, reason: pick.userId === historyOwnerId ? "history" : "round-robin" };
 }
 
 // ─── Management (pages Dispatching WhatsApp) ────────────────────────────────

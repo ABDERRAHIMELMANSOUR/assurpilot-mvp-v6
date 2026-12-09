@@ -33,7 +33,7 @@ export function conversationScopeFor(user: SessionUser): Prisma.WaConversationWh
 export async function loadVisibleConversation(user: SessionUser, id: string) {
   const conv = await prisma.waConversation.findFirst({
     where: { AND: [{ id }, conversationScopeFor(user)] },
-    include: { owner: { select: { id: true, nom: true, prenom: true, superviseurId: true, role: true } } },
+    include: { owner: { select: { id: true, nom: true, prenom: true, superviseurId: true, role: true, team: { select: { nom: true } } } } },
   });
   if (!conv) throw notFound("Conversation introuvable");
   return conv;

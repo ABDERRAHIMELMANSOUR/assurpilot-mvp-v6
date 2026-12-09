@@ -16,6 +16,7 @@ export type TemplateInfo = {
   params: number | null;
   adviserParam: number | null;
   sendable: boolean;
+  poles: string[];
 };
 
 export const CATEGORY_LABEL: Record<string, string> = {

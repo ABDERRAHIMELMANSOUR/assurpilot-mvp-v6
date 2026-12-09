@@ -21,6 +21,7 @@ import WhatsAppTemplateFields, { emptyParams, templateReady, type TemplateInfo }
 import WhatsAppNewConversation from "@/components/ui/WhatsAppNewConversation";
 import { AZZUR_OUTCOME_LABEL } from "@/components/ui/WhatsAppAzzurCard";
 import { OPEN_EVENT, setOpenConversation } from "@/lib/whatsapp/notify";
+import { templateAllowedFor } from "@/lib/whatsapp/rules";
 
 type Mode = "conseiller" | "coach" | "admin";
 type Person = { id: string; nom: string; prenom: string };
@@ -51,7 +52,7 @@ type Message = {
 };
 
 type Detail = {
-  conversation: { id: string; waId: string; clientPhone: string; clientName: string; owner: Person | null };
+  conversation: { id: string; waId: string; clientPhone: string; clientName: string; owner: Person | null; ownerPole: string | null };
   messages: Message[];
   activeNumber: { slot: string; label: string; displayNumber: string };
   window: { open: boolean; closesAt: string | null };
@@ -62,8 +63,8 @@ type Detail = {
 
 type Meta = {
   templates: TemplateInfo[];
-  me: Person | null;
-  assignees: (Person & { role: string })[];
+  me: (Person & { pole: string | null }) | null;
+  assignees: (Person & { role: string; pole: string | null })[];
 };
 
 const fullName = (p: Person | null) => (p ? `${p.prenom} ${p.nom}`.trim() : "Non attribué");
@@ -219,7 +220,10 @@ export default function WhatsAppInbox({ mode }: { mode: Mode }) {
 
   useEffect(() => { bottomRef.current?.scrollIntoView({ block: "end" }); }, [detail?.messages.length]);
 
-  const template = meta?.templates.find((t) => t.name === templateName && t.sendable) ?? null;
+  // Templates of the pôle of the conversation's adviser (the sender's for an unassigned one).
+  const pole = detail ? (detail.conversation.owner ? detail.conversation.ownerPole : meta?.me?.pole ?? null) : null;
+  const usable = (meta?.templates ?? []).filter((t) => t.sendable && templateAllowedFor(t, pole));
+  const template = usable.find((t) => t.name === templateName) ?? null;
   useEffect(() => { setParams(emptyParams(template)); }, [template]);
   // The adviser named in a template: the client's conseiller, or the sender for an unassigned conversation.
   const adviserOwner = detail?.conversation.owner ?? meta?.me ?? null;
@@ -455,10 +459,13 @@ export default function WhatsAppInbox({ mode }: { mode: Mode }) {
                     <div className="space-y-2">
                       <select className="input w-64" value={templateName} onChange={(e) => setTemplateName(e.target.value)}>
                         <option value="">Envoyer un modèle…</option>
-                        {(meta?.templates ?? []).filter((t) => t.sendable).map((t) => (
+                        {usable.map((t) => (
                           <option key={t.name} value={t.name}>{t.label} ({t.name})</option>
                         ))}
                       </select>
+                      {meta && usable.length === 0 && (
+                        <p className="text-[11px] text-amber-700">Aucun modèle approuvé pour le pôle de ce conseiller.</p>
+                      )}
                       {template && (
                         <>
                           <WhatsAppTemplateFields template={template} params={params} onChange={setParams} adviser={adviser} />

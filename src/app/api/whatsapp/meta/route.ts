@@ -4,6 +4,8 @@
 //   - the templates as Meta knows them (status, category, body text with its
 //     {{n}}, which variable is the adviser's name) for the preview before sending;
 //   - the viewer's own name (the adviser variable when they write for themselves);
+//   - each person's pôle (team): the templates offered are those of the conversation's
+//     adviser's pôle; a conseiller only receives the templates of their own pôle;
 //   - the people the viewer may assign a conversation to (none for a conseiller;
 //     self + direct reports for a coach; every active conseiller and coach for an admin).
 import { NextResponse } from "next/server";
@@ -12,6 +14,8 @@ import { prisma } from "@/lib/prisma";
 import { handleApiError, requireUser } from "@/lib/api";
 import { directReportsWhere } from "@/lib/scope";
 import { loadTemplates } from "@/lib/whatsapp/templates";
+import { routeKeyFor } from "@/lib/azzurRouting";
+import { templateAllowedFor } from "@/lib/whatsapp/rules";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -28,19 +32,21 @@ export async function GET() {
       where
         ? prisma.user.findMany({
             where,
-            select: { id: true, nom: true, prenom: true, role: true, superviseurId: true },
+            select: { id: true, nom: true, prenom: true, role: true, superviseurId: true, team: { select: { nom: true } } },
             orderBy: [{ nom: "asc" }, { prenom: "asc" }],
           })
         : Promise.resolve([]),
-      prisma.user.findUnique({ where: { id: user.userId }, select: { id: true, nom: true, prenom: true } }),
+      prisma.user.findUnique({ where: { id: user.userId }, select: { id: true, nom: true, prenom: true, team: { select: { nom: true } } } }),
       loadTemplates(),
     ]);
 
+    const withPole = <T extends { team: { nom: string } | null }>({ team, ...p }: T) => ({ ...p, pole: routeKeyFor(team?.nom ?? null, null) });
+    const mine = me ? withPole(me) : null;
     return NextResponse.json({
-      templates: templates.templates,
+      templates: user.role === "CONSEILLER" ? templates.templates.filter((t) => templateAllowedFor(t, mine?.pole ?? null)) : templates.templates,
       templatesFromMeta: templates.fromMeta,
-      me,
-      assignees,
+      me: mine,
+      assignees: assignees.map(withPole),
     });
   } catch (error) {
     return handleApiError(error, "GET /api/whatsapp/meta");

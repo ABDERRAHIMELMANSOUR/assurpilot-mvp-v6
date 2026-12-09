@@ -12,6 +12,7 @@ import { badRequest, handleApiError, readJson, requireUser } from "@/lib/api";
 import { assertCanAssign, canReply, loadVisibleConversation } from "@/lib/whatsapp/scope";
 import { withWhatsAppTables } from "@/lib/whatsapp/tables";
 import { scheduleWhatsAppAzzur } from "@/lib/whatsapp/azzur";
+import { routeKeyFor } from "@/lib/azzurRouting";
 import { activeNumber } from "@/lib/whatsapp/config";
 import { serviceWindow } from "@/lib/whatsapp/rules";
 
@@ -50,6 +51,8 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
         clientPhone: conv.clientPhone,
         clientName: conv.clientName,
         owner: conv.owner ? { id: conv.owner.id, nom: conv.owner.nom, prenom: conv.owner.prenom } : null,
+        // Pôle of the adviser: the templates offered are those of this pôle.
+        ownerPole: conv.owner ? routeKeyFor(conv.owner.team?.nom ?? null, null) : null,
         lastInboundAt: conv.lastInboundAt,
       },
       // AZZUR fiche (ALM Santé). The detail (AZZUR's answer) is for administrators.

@@ -7,7 +7,8 @@ import { prisma } from "@/lib/prisma";
 import { ApiError, badRequest } from "@/lib/api";
 import { accessToken, activeNumber } from "@/lib/whatsapp/config";
 import { sendMessage, type OutgoingMessage } from "@/lib/whatsapp/graph";
-import { isTemplateName, preview, renderTemplate, serviceWindow } from "@/lib/whatsapp/rules";
+import { isTemplateName, preview, renderTemplate, serviceWindow, templateAllowedFor } from "@/lib/whatsapp/rules";
+import { routeKeyFor } from "@/lib/azzurRouting";
 import { findTemplate } from "@/lib/whatsapp/templates";
 
 export type SendRequest =
@@ -30,13 +31,21 @@ export async function adviserName(userId: string | null): Promise<string> {
   return u ? `${u.prenom} ${u.nom}`.replace(/\s+/g, " ").trim() : "";
 }
 
+/** The pôle (SANTE_ALM, AUTO_ALM...) of a user's team, or null when it names none. */
+export async function adviserPole(userId: string | null): Promise<string | null> {
+  if (!userId) return null;
+  const u = await prisma.user.findUnique({ where: { id: userId }, select: { team: { select: { nom: true } } } });
+  return routeKeyFor(u?.team?.nom ?? null, null);
+}
+
 /**
  * Validates a send request. For a template, the adviser variable ({{2}} in the
  * ALM templates) is ALWAYS set here to `adviser` ("Prénom Nom" of the client's
  * conseiller), whatever the browser sent, so a client never receives another
- * adviser's name or a made-up one.
+ * adviser's name or a made-up one. `pole` is the pôle of that conseiller: only
+ * the templates of that pôle are accepted.
  */
-export async function parseSendRequest(raw: Record<string, unknown>, adviser: string): Promise<SendRequest> {
+export async function parseSendRequest(raw: Record<string, unknown>, adviser: string, pole: string | null = null): Promise<SendRequest> {
   if (raw.type === "text") {
     const body = typeof raw.body === "string" ? raw.body.trim() : "";
     if (!body) throw badRequest("Message vide");
@@ -48,6 +57,8 @@ export async function parseSendRequest(raw: Record<string, unknown>, adviser: st
     if (!isTemplateName(templateName)) throw badRequest("Modèle inconnu");
     const template = await findTemplate(templateName);
     if (!template) throw badRequest("Modèle inconnu");
+    // A Santé adviser sends Santé templates, an Auto adviser Auto templates.
+    if (!templateAllowedFor(template, pole)) throw badRequest(`Le modèle ${templateName} n'est pas un modèle de ce pôle`);
     if (!template.sendable) {
       throw badRequest(`Le modèle ${templateName} n'est pas approuvé par Meta (statut ${template.status ?? "inconnu"})`);
     }
