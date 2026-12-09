@@ -5,6 +5,7 @@ import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
 import type { AppRole } from "@/types/next-auth";
 import { TwoFactorError, checkSignInCode, sessionPassesTwoFactor } from "@/lib/twoFactor";
+import { checkLoginTicket, issueLoginTicket, turnstileEnabled, verifyTurnstile } from "@/lib/turnstile";
 
 // NextAuth signs its JWTs with NEXTAUTH_SECRET. Without it every request to
 // /api/auth/* fails in production, which surfaces as a 500/502 on Vercel.
@@ -26,6 +27,19 @@ class AuthConfigurationError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "AuthConfigurationError";
+  }
+}
+
+/**
+ * A sign-in step the login page must handle: "CAPTCHA_FAILED", or a 2FA code
+ * (TOTP_REQUIRED / TOTP_INVALID / TOTP_LOCKED), optionally followed by
+ * ":<ticket>" so the code step does not need a second Cloudflare check.
+ * NextAuth hands the message back to `signIn()` as `error`.
+ */
+class LoginStepError extends Error {
+  constructor(code: string, ticket?: string) {
+    super(ticket ? `${code}:${ticket}` : code);
+    this.name = "LoginStepError";
   }
 }
 
@@ -59,6 +73,10 @@ export const authOptions: NextAuthOptions = {
         password: { label: "Mot de passe", type: "password" },
         // Authenticator code (6 digits), only for accounts with 2FA turned on.
         otp: { label: "Code de vérification", type: "text" },
+        // Cloudflare Turnstile token (step 1), or the ticket the server handed
+        // back after step 1 (code step). Ignored when Turnstile is not configured.
+        captcha: { label: "Captcha", type: "text" },
+        ticket: { label: "Ticket", type: "text" },
       },
       async authorize(credentials, req) {
         try {
@@ -68,6 +86,17 @@ export const authOptions: NextAuthOptions = {
           }
 
           const email = credentials.email.trim().toLowerCase();
+          const ip = headerValue(req, "x-forwarded-for");
+
+          // Cloudflare Turnstile, before anything touches the database. On the
+          // code step the ticket from step 1 stands in for it (checked below,
+          // once the account is known).
+          const captchaOn = turnstileEnabled();
+          const viaTicket = captchaOn && !!credentials.ticket;
+          if (captchaOn && !viaTicket && !(await verifyTurnstile(credentials.captcha, ip))) {
+            console.error(`[auth] REJECTED: Turnstile check failed for ${email}`);
+            throw new LoginStepError("CAPTCHA_FAILED");
+          }
 
           // The database lookup is isolated so a connectivity/config failure is
           // never silently reported as "wrong password" — by far the most common
@@ -114,15 +143,22 @@ export const authOptions: NextAuthOptions = {
             return null;
           }
 
-          // Second factor, for accounts an administrator put under 2FA. Throws a
-          // TwoFactorError (code required / wrong / locked) that the login page reads.
+          if (viaTicket && !checkLoginTicket(credentials.ticket, user.id)) {
+            console.error(`[auth] REJECTED: invalid or expired login ticket for ${email}`);
+            throw new LoginStepError("CAPTCHA_FAILED");
+          }
+
+          // Second factor, for accounts an administrator put under 2FA. A missing or
+          // wrong code comes back with a ticket (when Turnstile is on) so the next
+          // try does not need a new Cloudflare check.
           let tfa: "none" | "ok";
           try {
-            tfa = await checkSignInCode(user.id, credentials.otp, headerValue(req, "x-forwarded-for"));
+            tfa = await checkSignInCode(user.id, credentials.otp, ip);
           } catch (tfaError) {
             if (tfaError instanceof TwoFactorError) {
               console.error(`[auth] REJECTED: ${email} second factor ${tfaError.message}`);
-              throw tfaError;
+              const retry = tfaError.message !== "TOTP_LOCKED" && captchaOn;
+              throw new LoginStepError(tfaError.message, retry ? issueLoginTicket(user.id) : undefined);
             }
             console.error("[auth] DATABASE ERROR during 2FA check", describeError(tfaError));
             throw new AuthConfigurationError("2fa check failed");
@@ -138,7 +174,7 @@ export const authOptions: NextAuthOptions = {
             await prisma.loginLog.create({
               data: {
                 userId: user.id,
-                ip: headerValue(req, "x-forwarded-for"),
+                ip,
                 userAgent: headerValue(req, "user-agent"),
               },
             });
@@ -160,7 +196,7 @@ export const authOptions: NextAuthOptions = {
           // reports them as something other than "bad credentials"; the login
           // page uses that to show an accurate message. Everything else is
           // swallowed to avoid leaking which accounts exist.
-          if (error instanceof AuthConfigurationError || error instanceof TwoFactorError) throw error;
+          if (error instanceof AuthConfigurationError || error instanceof LoginStepError) throw error;
           console.error("[auth] REJECTED: unexpected error in authorize", describeError(error));
           return null;
         }
