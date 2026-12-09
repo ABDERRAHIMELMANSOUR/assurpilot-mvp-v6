@@ -6,8 +6,9 @@
 import { prisma } from "@/lib/prisma";
 import { ApiError, badRequest } from "@/lib/api";
 import { accessToken, activeNumber } from "@/lib/whatsapp/config";
-import { sendMessage, type OutgoingMessage } from "@/lib/whatsapp/graph";
-import { isTemplateName, preview, renderTemplate, serviceWindow, templateAllowedFor } from "@/lib/whatsapp/rules";
+import { sendMessage, uploadMedia, type OutgoingMessage } from "@/lib/whatsapp/graph";
+import { composerState, isTemplateName, preview, renderTemplate, templateAllowedFor } from "@/lib/whatsapp/rules";
+import { outboundBody, type OutboundFile } from "@/lib/whatsapp/outboundMedia";
 import { routeKeyFor } from "@/lib/azzurRouting";
 import { findTemplate } from "@/lib/whatsapp/templates";
 
@@ -20,7 +21,8 @@ export type SendRequest =
       language: string;
       /** The final text, when Meta gave us the template body. */
       rendered: string | null;
-    };
+    }
+  | { type: "media"; file: OutboundFile; caption: string };
 
 const MAX_TEXT = 4096; // Meta's limit for a text body
 
@@ -94,6 +96,27 @@ export async function assertSendConfigured() {
   return number;
 }
 
+/** The adviser side's last message in a conversation that did not fail (null: none). */
+export async function lastOutboundAt(conversationId: string): Promise<Date | null> {
+  const last = await prisma.waMessage.findFirst({
+    where: { conversationId, direction: "OUT", status: { not: "failed" } },
+    orderBy: { createdAt: "desc" },
+    select: { createdAt: true },
+  });
+  return last?.createdAt ?? null;
+}
+
+/** Same, for many conversations at once (the list). */
+export async function lastOutboundAtMany(ids: string[]): Promise<Map<string, Date>> {
+  if (!ids.length) return new Map();
+  const rows = await prisma.waMessage.groupBy({
+    by: ["conversationId"],
+    where: { conversationId: { in: ids }, direction: "OUT", status: { not: "failed" } },
+    _max: { createdAt: true },
+  });
+  return new Map(rows.filter((r) => r._max.createdAt).map((r) => [r.conversationId, r._max.createdAt as Date]));
+}
+
 export async function sendInConversation(
   conv: { id: string; waId: string; lastInboundAt: Date | null; lastInboundPhoneNumberId: string | null },
   req: SendRequest,
@@ -102,8 +125,17 @@ export async function sendInConversation(
   // A missing token is a configuration problem, not a message that failed: nothing is recorded.
   const number = await assertSendConfigured();
 
-  // The rule Meta enforces anyway, checked first so the user gets a clear reason.
-  if (req.type === "text" && !serviceWindow(conv, number.phoneNumberId).open) {
+  // What may be sent now (src/lib/whatsapp/rules.ts composerState), checked first so the
+  // user gets a clear reason: free text and files only inside the client's 24-hour window
+  // (Meta's rule); after a template, nothing more until the client answers.
+  const { state } = composerState(conv, await lastOutboundAt(conv.id), number.phoneNumberId);
+  if (state === "awaiting_reply") {
+    throw new ApiError(
+      409,
+      "En attente de la réponse du client : un message lui a déjà été envoyé. La conversation s'ouvrira dès qu'il répondra."
+    );
+  }
+  if (req.type !== "template" && state !== "open") {
     throw new ApiError(
       409,
       "Fenêtre de 24 h fermée sur le numéro actif : seul un modèle (template) peut être envoyé."
@@ -113,13 +145,15 @@ export async function sendInConversation(
   const body =
     req.type === "text"
       ? req.body
-      : req.rendered ?? `[Modèle ${req.templateName}]${req.params.length ? " " + req.params.join(" · ") : ""}`;
+      : req.type === "media"
+        ? outboundBody(req.file, req.caption)
+        : req.rendered ?? `[Modèle ${req.templateName}]${req.params.length ? " " + req.params.join(" · ") : ""}`;
 
   const saved = await prisma.waMessage.create({
     data: {
       conversationId: conv.id,
       direction: "OUT",
-      type: req.type,
+      type: req.type === "media" ? req.file.kind : req.type,
       body,
       templateName: req.type === "template" ? req.templateName : null,
       templateLanguage: req.type === "template" ? req.language : null,
@@ -127,14 +161,36 @@ export async function sendInConversation(
       phoneNumberId: number.phoneNumberId,
       status: "pending",
       sentById: senderId,
+      ...(req.type === "media" ? { mediaMime: req.file.mime, mediaFilename: req.file.filename } : {}),
     },
   });
 
-  const out: OutgoingMessage =
-    req.type === "text"
-      ? { kind: "text", body: req.body }
-      : { kind: "template", name: req.templateName, language: req.language, params: req.params };
-  const result = await sendMessage(number.phoneNumberId, conv.waId, out);
+  let result: Awaited<ReturnType<typeof sendMessage>>;
+  if (req.type === "media") {
+    // The file is kept with the message (shown and downloadable in the app), then given to Meta.
+    await prisma.waMedia.create({
+      data: { messageId: saved.id, mime: req.file.mime, size: req.file.data.length, data: req.file.data },
+    });
+    const uploaded = await uploadMedia(number.phoneNumberId, req.file);
+    if (uploaded.ok) {
+      await prisma.waMessage.update({ where: { id: saved.id }, data: { mediaId: uploaded.id } });
+      result = await sendMessage(number.phoneNumberId, conv.waId, {
+        kind: "media",
+        mediaType: req.file.kind,
+        id: uploaded.id,
+        caption: req.caption || undefined,
+        filename: req.file.filename,
+      });
+    } else {
+      result = uploaded;
+    }
+  } else {
+    const out: OutgoingMessage =
+      req.type === "text"
+        ? { kind: "text", body: req.body }
+        : { kind: "template", name: req.templateName, language: req.language, params: req.params };
+    result = await sendMessage(number.phoneNumberId, conv.waId, out);
+  }
 
   const now = new Date();
   const message = await prisma.waMessage.update({

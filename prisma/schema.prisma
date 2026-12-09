@@ -313,6 +313,17 @@ model WaConversation {
   azzurOutcome             String?
   azzurFicheId             String?
   azzurDetail              String?
+  // Client who came from a Meta "click to WhatsApp" ad: the ad (referral of their message)
+  // and its click id (ctwa_clid), the key of the Conversions API for business messaging.
+  adSourceId               String?
+  adSourceUrl              String?
+  adHeadline               String?
+  ctwaClid                 String?
+  adReferralAt             DateTime?
+  // Qualification by the adviser: INTERESSE | CURIEUX | PAS_INTERESSE (null: not qualified).
+  leadStatus               String?
+  leadQualifiedAt          DateTime?
+  leadQualifiedById        String?
 
   owner    User?       @relation("WaConversationOwner", fields: [ownerUserId], references: [id], onDelete: SetNull)
   messages WaMessage[]
@@ -385,6 +396,23 @@ model WaMedia {
   createdAt DateTime @default(now())
 
   @@map("wa_media")
+}
+
+/// Qualified leads sent to Meta (Conversions API, src/lib/whatsapp/capi.ts): one row per
+/// attempt. status: sent | failed | skipped (not configured, no ad click id...).
+model WaConversionEvent {
+  id             String   @id @default(cuid())
+  conversationId String
+  eventName      String
+  leadStatus     String
+  status         String
+  detail         String?
+  eventId        String
+  actorId        String?
+  createdAt      DateTime @default(now())
+
+  @@index([conversationId, createdAt])
+  @@map("wa_conversion_events")
 }
 
 model WaDispatch {
