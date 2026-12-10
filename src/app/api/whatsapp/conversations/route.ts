@@ -19,9 +19,10 @@ import { ApiError, badRequest, conflict, handleApiError, readJson, requireUser }
 import { normalizePhone } from "@/lib/phone";
 import { assertCanAssign, canReply, conversationScopeFor } from "@/lib/whatsapp/scope";
 import { withWhatsAppTables, WHATSAPP_TABLES_HINT, isMissingTable } from "@/lib/whatsapp/tables";
-import { activeNumber } from "@/lib/whatsapp/config";
+import { activeNumber, sendingNumberForPole } from "@/lib/whatsapp/config";
+import { loadWaAzzurSettings } from "@/lib/whatsapp/azzur";
 import { composerState, isLeadStatus, toWaId } from "@/lib/whatsapp/rules";
-import { adviserName, adviserPole, assertSendConfigured, lastOutboundAtMany, parseSendRequest, sendInConversation } from "@/lib/whatsapp/send";
+import { adviserName, adviserPole, assertSendConfigured, conversationPoleOf, lastOutboundAtMany, parseSendRequest, sendInConversation } from "@/lib/whatsapp/send";
 import { scheduleWhatsAppAzzur } from "@/lib/whatsapp/azzur";
 
 export const runtime = "nodejs";
@@ -58,25 +59,31 @@ export async function GET(req: NextRequest) {
       withWhatsAppTables(() =>
         prisma.waConversation.findMany({
           where: { AND: clauses },
-          include: { owner: { select: { id: true, nom: true, prenom: true } } },
+          include: { owner: { select: { id: true, nom: true, prenom: true, team: { select: { nom: true } } } } },
           orderBy: { lastMessageAt: "desc" },
           take: MAX_ROWS,
         })
       ),
       activeNumber(),
     ]);
-    const lastOut = await lastOutboundAtMany(rows.map((c) => c.id));
+    const [lastOut, settings] = await Promise.all([lastOutboundAtMany(rows.map((c) => c.id)), loadWaAzzurSettings()]);
+    // Each conversation is written from its pôle's number: its window is that number's.
+    const numberIds = new Map<string, string>();
+    for (const c of rows) {
+      const n = await sendingNumberForPole(conversationPoleOf(c, c.owner?.team?.nom, settings.poles), number);
+      numberIds.set(c.id, n.phoneNumberId);
+    }
 
     return NextResponse.json({
       activeSlot: number.slot,
       conversations: rows.map((c) => {
-        const state = composerState(c, lastOut.get(c.id) ?? null, number.phoneNumberId).state;
+        const state = composerState(c, lastOut.get(c.id) ?? null, numberIds.get(c.id) ?? number.phoneNumberId).state;
         return {
         id: c.id,
         waId: c.waId,
         clientPhone: c.clientPhone,
         clientName: c.clientName,
-        owner: c.owner,
+        owner: c.owner ? { id: c.owner.id, nom: c.owner.nom, prenom: c.owner.prenom } : null,
         initiatedByMe: c.initiatedById === user.userId,
         lastMessageAt: c.lastMessageAt,
         lastMessagePreview: c.lastMessagePreview,
@@ -122,7 +129,7 @@ export async function POST(req: NextRequest) {
       await assertCanAssign(user, { ownerUserId: null }, ownerUserId);
     }
 
-    await assertSendConfigured();
+    await assertSendConfigured(await adviserPole(ownerUserId ?? user.userId));
 
     const existing = await withWhatsAppTables(() =>
       prisma.waConversation.findUnique({ where: { waId }, include: { owner: { select: { role: true, superviseurId: true } } } })

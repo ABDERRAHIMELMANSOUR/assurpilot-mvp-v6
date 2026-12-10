@@ -1,6 +1,6 @@
 // src/app/api/whatsapp/conversations/[id]/messages/route.ts
 //
-// POST: send a message in a conversation, from the ACTIVE number.
+// POST: send a message in a conversation, from its number (src/lib/whatsapp/send.ts).
 //   { type: "text", body }                         — only inside the 24-hour window
 //   { type: "template", templateName, params[] }   — any time; the adviser variable
 //                                                   ({{2}}) is set by the server

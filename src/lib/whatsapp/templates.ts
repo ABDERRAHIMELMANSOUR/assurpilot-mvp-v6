@@ -6,10 +6,13 @@
 //
 // Only the templates of templateDefs() (src/lib/whatsapp/rules.ts) can be sent
 // from the app. Meta is asked for their details through the WhatsApp Business
-// Account (WHATSAPP_WABA_ID); the answer is kept 5 minutes. If Meta cannot be
+// Account of the number their pôle sends from (a template exists only in the account
+// it was approved in: the Auto number's account for Auto templates, the main number's
+// for Santé); the answers are kept 5 minutes. A template Meta does not list in that
+// account (not created, or deleted) cannot be sent. If Meta cannot be
 // reached (no token yet, network), the list falls back to the static names with
 // the variable counts of WHATSAPP_TEMPLATE_PARAMS and no body text.
-import { accessToken, graphVersion, templateLanguage, waNumber } from "@/lib/whatsapp/config";
+import { accessToken, graphVersion, poleNumber, templateLanguage, waNumber } from "@/lib/whatsapp/config";
 import { countPlaceholders, templateDefs, templateParamCounts, type TemplatePole } from "@/lib/whatsapp/rules";
 
 export { renderTemplate } from "@/lib/whatsapp/rules";
@@ -32,6 +35,8 @@ export type TemplateInfo = {
   sendable: boolean;
   /** The pôles whose advisers may use it (src/lib/whatsapp/rules.ts). */
   poles: TemplatePole[];
+  /** The WhatsApp Business Account it is read from and sent through. */
+  wabaId: string;
 };
 
 const CACHE_MS = 5 * 60 * 1000;
@@ -61,9 +66,14 @@ export function adviserParamIndexes(raw = process.env.WHATSAPP_TEMPLATE_ADVISER_
 type MetaComponent = { type?: string; text?: string };
 type MetaTemplate = { name?: string; status?: string; category?: string; language?: string; components?: MetaComponent[] };
 
-async function fetchFromMeta(): Promise<MetaTemplate[] | null> {
+/** The account a pôle's templates live in: its dedicated number's, else the main number's. */
+export function wabaForPole(pole: TemplatePole | null | undefined): string {
+  const dedicated = pole ? poleNumber(pole) : null;
+  return dedicated?.configured ? dedicated.wabaId : waNumber("PRIMARY").wabaId;
+}
+
+async function fetchFromMeta(waba: string): Promise<MetaTemplate[] | null> {
   const token = accessToken();
-  const waba = waNumber("PRIMARY").wabaId;
   if (!token || !waba) return null;
   const url =
     `https://graph.facebook.com/${graphVersion()}/${encodeURIComponent(waba)}/message_templates` +
@@ -87,18 +97,21 @@ async function fetchFromMeta(): Promise<MetaTemplate[] | null> {
   }
 }
 
-function build(meta: MetaTemplate[] | null): TemplateInfo[] {
+function build(metaByWaba: Map<string, MetaTemplate[] | null>): TemplateInfo[] {
   const counts = templateParamCounts();
   const adviser = adviserParamIndexes();
   const lang = templateLanguage();
   return templateDefs().map((t) => {
+    const wabaId = wabaForPole(t.poles[0]);
+    const meta = metaByWaba.get(wabaId) ?? null;
     // Several languages may exist for one name: the configured one first.
     const candidates = (meta ?? []).filter((m) => m.name === t.name);
     const m = candidates.find((c) => c.language === lang) ?? candidates[0];
     const body = m?.components?.find((c) => c.type === "BODY")?.text ?? null;
     const params = body !== null ? countPlaceholders(body) : counts[t.name] ?? null;
     const idx = adviser[t.name] ?? 0;
-    const status = m?.status ?? null;
+    // Meta answered and does not have it in this account: not created there (yet).
+    const status = m?.status ?? (meta ? "ABSENT" : null);
     return {
       name: t.name,
       label: t.label,
@@ -110,6 +123,7 @@ function build(meta: MetaTemplate[] | null): TemplateInfo[] {
       adviserParam: idx > 0 && (params === null || idx <= params) ? idx : null,
       sendable: status === null || status === "APPROVED",
       poles: t.poles,
+      wabaId,
     };
   });
 }
@@ -117,11 +131,14 @@ function build(meta: MetaTemplate[] | null): TemplateInfo[] {
 /** The sendable templates' details (cached 5 minutes when Meta answered). */
 export async function loadTemplates(): Promise<{ templates: TemplateInfo[]; fromMeta: boolean }> {
   if (cache && Date.now() - cache.at < CACHE_MS) return { templates: cache.list, fromMeta: cache.fromMeta };
-  const meta = await fetchFromMeta();
-  const list = build(meta);
+  const wabas = [...new Set(templateDefs().map((t) => wabaForPole(t.poles[0])).filter(Boolean))];
+  const answers = await Promise.all(wabas.map(async (w) => [w, await fetchFromMeta(w)] as const));
+  const metaByWaba = new Map(answers);
+  const list = build(metaByWaba);
+  const allAnswered = answers.length > 0 && answers.every(([, m]) => m !== null);
   // A failed call is retried at the next request instead of being cached for 5 minutes.
-  if (meta) cache = { at: Date.now(), list, fromMeta: true };
-  return { templates: list, fromMeta: meta !== null };
+  if (allAnswered) cache = { at: Date.now(), list, fromMeta: true };
+  return { templates: list, fromMeta: allAnswered };
 }
 
 export async function findTemplate(name: string): Promise<TemplateInfo | null> {

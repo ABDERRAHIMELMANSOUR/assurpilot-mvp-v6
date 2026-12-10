@@ -1,15 +1,17 @@
 // src/lib/whatsapp/send.ts
 //
 // Sending a message from the app: enforce the 24-hour rule, record the message
-// as "pending", hand it to Meta from the ACTIVE number, then keep Meta's id so
-// the status webhooks (sent / delivered / read / failed) find it.
+// as "pending", hand it to Meta from the conversation's number (its pôle's dedicated
+// number, else the active main / backup number), then keep Meta's id so the status
+// webhooks (sent / delivered / read / failed) find it.
 import { prisma } from "@/lib/prisma";
 import { ApiError, badRequest } from "@/lib/api";
-import { accessToken, activeNumber } from "@/lib/whatsapp/config";
+import { accessToken, sendingNumberForPole, type WaNumber } from "@/lib/whatsapp/config";
 import { sendMessage, uploadMedia, type OutgoingMessage } from "@/lib/whatsapp/graph";
 import { composerState, isTemplateName, preview, renderTemplate, templateAllowedFor } from "@/lib/whatsapp/rules";
 import { outboundBody, type OutboundFile } from "@/lib/whatsapp/outboundMedia";
-import { routeKeyFor } from "@/lib/azzurRouting";
+import { routeKeyFor, type RouteKey } from "@/lib/azzurRouting";
+import { loadWaAzzurSettings, poleOfNumber } from "@/lib/whatsapp/azzur";
 import { findTemplate } from "@/lib/whatsapp/templates";
 
 export type SendRequest =
@@ -19,6 +21,8 @@ export type SendRequest =
       templateName: string;
       params: string[];
       language: string;
+      /** The WhatsApp Business Account the template exists in. */
+      wabaId: string;
       /** The final text, when Meta gave us the template body. */
       rendered: string | null;
     }
@@ -34,7 +38,7 @@ export async function adviserName(userId: string | null): Promise<string> {
 }
 
 /** The pôle (SANTE_ALM, AUTO_ALM...) of a user's team, or null when it names none. */
-export async function adviserPole(userId: string | null): Promise<string | null> {
+export async function adviserPole(userId: string | null): Promise<RouteKey | null> {
   if (!userId) return null;
   const u = await prisma.user.findUnique({ where: { id: userId }, select: { team: { select: { nom: true } } } });
   return routeKeyFor(u?.team?.nom ?? null, null);
@@ -61,6 +65,9 @@ export async function parseSendRequest(raw: Record<string, unknown>, adviser: st
     if (!template) throw badRequest("Modèle inconnu");
     // A Santé adviser sends Santé templates, an Auto adviser Auto templates.
     if (!templateAllowedFor(template, pole)) throw badRequest(`Le modèle ${templateName} n'est pas un modèle de ce pôle`);
+    if (template.status === "ABSENT") {
+      throw badRequest(`Le modèle ${templateName} n'existe pas encore chez Meta sur le compte WhatsApp de ce pôle`);
+    }
     if (!template.sendable) {
       throw badRequest(`Le modèle ${templateName} n'est pas approuvé par Meta (statut ${template.status ?? "inconnu"})`);
     }
@@ -82,15 +89,40 @@ export async function parseSendRequest(raw: Record<string, unknown>, adviser: st
       templateName,
       params,
       language: template.language,
+      wabaId: template.wabaId,
       rendered: template.body !== null ? renderTemplate(template.body, params) : null,
     };
   }
   throw badRequest("type doit valoir \"text\" ou \"template\"");
 }
 
-/** The number to send from, or a 503 when sending is not configured (nothing is recorded then). */
-export async function assertSendConfigured() {
-  const number = await activeNumber();
+/**
+ * The pôle a conversation is written from: the pôle of the number the client last wrote
+ * to (so the reply leaves from that number, inside its 24-hour window), otherwise the
+ * pôle of its adviser (a conversation started from the app), otherwise none.
+ */
+export function conversationPoleOf(
+  conv: { lastInboundPhoneNumberId: string | null },
+  ownerTeamName: string | null | undefined,
+  poles: Record<string, RouteKey>
+): RouteKey | null {
+  if (conv.lastInboundPhoneNumberId) return poleOfNumber(conv.lastInboundPhoneNumberId, poles);
+  return routeKeyFor(ownerTeamName ?? null, null);
+}
+
+export async function conversationPole(conv: { lastInboundPhoneNumberId: string | null; ownerUserId: string | null }): Promise<RouteKey | null> {
+  const [settings, owner] = await Promise.all([
+    conv.lastInboundPhoneNumberId ? loadWaAzzurSettings() : Promise.resolve(null),
+    !conv.lastInboundPhoneNumberId && conv.ownerUserId
+      ? prisma.user.findUnique({ where: { id: conv.ownerUserId }, select: { team: { select: { nom: true } } } })
+      : Promise.resolve(null),
+  ]);
+  return conversationPoleOf(conv, owner?.team?.nom, settings?.poles ?? {});
+}
+
+/** The number to send from for `pole`, or a 503 when sending is not configured (nothing is recorded then). */
+export async function assertSendConfigured(pole: RouteKey | null = null): Promise<WaNumber> {
+  const number = await sendingNumberForPole(pole);
   if (!number.configured) throw new ApiError(503, `${number.label} : Phone Number ID non configuré`);
   if (!accessToken()) throw new ApiError(503, "WhatsApp n'est pas encore configuré (WHATSAPP_ACCESS_TOKEN manquant)");
   return number;
@@ -118,12 +150,16 @@ export async function lastOutboundAtMany(ids: string[]): Promise<Map<string, Dat
 }
 
 export async function sendInConversation(
-  conv: { id: string; waId: string; lastInboundAt: Date | null; lastInboundPhoneNumberId: string | null },
+  conv: { id: string; waId: string; lastInboundAt: Date | null; lastInboundPhoneNumberId: string | null; ownerUserId: string | null },
   req: SendRequest,
   senderId: string
 ) {
   // A missing token is a configuration problem, not a message that failed: nothing is recorded.
-  const number = await assertSendConfigured();
+  const number = await assertSendConfigured(await conversationPole(conv));
+  // A template exists only in the WhatsApp Business Account it was approved in.
+  if (req.type === "template" && req.wabaId && number.wabaId && req.wabaId !== number.wabaId) {
+    throw badRequest(`Le modèle ${req.templateName} n'existe pas sur le numéro qui écrit à ce client (${number.label})`);
+  }
 
   // What may be sent now (src/lib/whatsapp/rules.ts composerState), checked first so the
   // user gets a clear reason: free text and files only inside the client's 24-hour window

@@ -12,7 +12,7 @@ type Pole = "SANTE_ALM" | "AUTO_ALM" | "SANTE_CPA" | "AUTO_CPA";
 type State = {
   enabled: boolean;
   azzurEnabled: boolean;
-  numbers: { slot: string; label: string; displayNumber: string; pole: Pole }[];
+  numbers: { slot: string; label: string; displayNumber: string; pole: Pole; fixed?: boolean }[];
   poles: {
     key: Pole; label: string; link: string | null;
     advisers: { id: string; nom: string; prenom: string; team: string | null; azzurId: string | null }[];
@@ -145,7 +145,7 @@ export default function WhatsAppAzzurCard() {
             {s.numbers.map((n) => (
               <div key={n.slot} className="flex items-center gap-2 text-sm flex-wrap">
                 <span className="min-w-[220px]">{n.label}{n.displayNumber ? ` · ${n.displayNumber}` : ""}</span>
-                <select className="input !w-auto min-w-[160px]" value={n.pole} disabled={busy} onChange={(e) => void put({ slot: n.slot, pole: e.target.value })}>
+                <select className="input !w-auto min-w-[160px]" value={n.pole} disabled={busy || n.fixed} title={n.fixed ? "Numéro dédié : son pôle est fixé par les variables d'environnement" : undefined} onChange={(e) => void put({ slot: n.slot, pole: e.target.value })}>
                   {s.poles.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
                 </select>
               </div>

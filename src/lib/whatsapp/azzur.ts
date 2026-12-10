@@ -6,8 +6,9 @@
 //
 // Routing is by WhatsApp number, pôle and entity, not tied to one number:
 //   - each business number (Meta phone_number_id) belongs to a pôle: SANTE_ALM, AUTO_ALM,
-//     SANTE_CPA or AUTO_CPA (row whatsapp:pole:<phone_number_id> in azzur_routes; a number
-//     without one is Santé ALM, the first number in service);
+//     SANTE_CPA or AUTO_CPA — a pôle's dedicated number (WHATSAPP_<PÔLE>_PHONE_NUMBER_ID) to
+//     that pôle, the PRIMARY / BACKUP numbers by row whatsapp:pole:<phone_number_id> in
+//     azzur_routes (none: Santé ALM, the first number in service);
 //   - a conversation's pôle is the pôle of the number the client first wrote to;
 //   - each pôle has its own MER link (row whatsapp:azzur:<PÔLE>: full URL with id_prov and
 //     cle_ws, pasted by an administrator; the key never reaches the code, the logs or the
@@ -30,6 +31,7 @@
 import { waitUntil } from "@vercel/functions";
 import { prisma } from "@/lib/prisma";
 import { formatParisDate, pushCallToAzzur, redactSecrets, type AzzurCallEvent } from "@/lib/azzur";
+import { numberForPhoneNumberId } from "@/lib/whatsapp/config";
 import {
   ROUTE_KEYS, ROUTE_LABEL, allowedHosts, describeUrl, isRouteKey, parseRouteValue, resolveEndpoint, routeKeyFor, type RouteKey,
 } from "@/lib/azzurRouting";
@@ -72,8 +74,14 @@ export async function loadWaAzzurSettings(): Promise<WaAzzurSettings> {
   return out;
 }
 
-/** The pôle of a business number. */
+/**
+ * The pôle of a business number: a pôle's dedicated number (WHATSAPP_<PÔLE>_PHONE_NUMBER_ID,
+ * src/lib/whatsapp/config.ts) belongs to that pôle; otherwise the administrator's setting,
+ * else Santé ALM.
+ */
 export function poleOfNumber(phoneNumberId: string | null | undefined, poles: Record<string, RouteKey>): RouteKey {
+  const dedicated = numberForPhoneNumberId(phoneNumberId)?.pole;
+  if (dedicated) return dedicated;
   return (phoneNumberId && poles[phoneNumberId]) || DEFAULT_POLE;
 }
 

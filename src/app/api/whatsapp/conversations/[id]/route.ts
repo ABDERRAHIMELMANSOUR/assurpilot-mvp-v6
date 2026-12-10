@@ -14,9 +14,9 @@ import { assertCanAssign, canReply, loadVisibleConversation } from "@/lib/whatsa
 import { withWhatsAppTables } from "@/lib/whatsapp/tables";
 import { scheduleWhatsAppAzzur } from "@/lib/whatsapp/azzur";
 import { routeKeyFor } from "@/lib/azzurRouting";
-import { activeNumber } from "@/lib/whatsapp/config";
+import { sendingNumberForPole } from "@/lib/whatsapp/config";
 import { composerState } from "@/lib/whatsapp/rules";
-import { lastOutboundAt } from "@/lib/whatsapp/send";
+import { conversationPole, lastOutboundAt } from "@/lib/whatsapp/send";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -38,7 +38,7 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
           phoneNumberId: true, sentById: true, mediaId: true, mediaMime: true, mediaFilename: true,
         },
       }),
-      activeNumber(),
+      conversationPole(conv).then((pole) => sendingNumberForPole(pole)),
       lastOutboundAt(conv.id),
       prisma.waConversionEvent.findMany({
         where: { conversationId: conv.id },

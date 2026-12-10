@@ -8,14 +8,20 @@
 // in the client's first message from a "click to WhatsApp" ad (stored by
 // src/lib/whatsapp/store.ts). No name, number or message text is sent.
 //
-// Configuration (nothing is sent while META_CAPI_DATASET_ID is empty):
+// The event names the WhatsApp Business Account of the number the client wrote to
+// (Santé and Auto are two accounts). Meta expects the dataset linked to that account
+// (GET /{waba-id}/dataset returns it), and a token with whatsapp_business_manage_events.
+//
+// Configuration (nothing is sent while no dataset is set):
 //   META_CAPI_DATASET_ID       the dataset (pixel) of the ads, Events Manager
+//   META_CAPI_DATASETS         optional JSON, a dataset per WhatsApp Business Account when
+//                              they differ, e.g. {"4544900865755471":"<dataset id>"}
 //   META_CAPI_ACCESS_TOKEN     optional; a token allowed on that dataset (default: WHATSAPP_ACCESS_TOKEN)
 //   META_CAPI_TEST_EVENT_CODE  optional; sends to Events Manager's "Test events" tab only
 //   META_CAPI_EVENTS           optional JSON, qualification -> Meta event,
 //                              default {"INTERESSE":"QualifiedLead"} (others are not sent)
 import { prisma } from "@/lib/prisma";
-import { accessToken, graphVersion, waNumber } from "@/lib/whatsapp/config";
+import { accessToken, graphVersion, numberForPhoneNumberId, waNumber } from "@/lib/whatsapp/config";
 import { isLeadStatus, type LeadStatus } from "@/lib/whatsapp/rules";
 
 function env(name: string): string {
@@ -41,10 +47,31 @@ export function capiEventMap(raw = env("META_CAPI_EVENTS")): Partial<Record<Lead
   }
 }
 
-export function capiConfig() {
-  const datasetId = env("META_CAPI_DATASET_ID");
+/** Dataset per WhatsApp Business Account, from META_CAPI_DATASETS. */
+export function capiDatasets(raw = env("META_CAPI_DATASETS")): Record<string, string> {
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const out: Record<string, string> = {};
+    for (const [k, v] of Object.entries(parsed)) {
+      const id = typeof v === "string" || typeof v === "number" ? String(v).trim() : "";
+      if (/^\d+$/.test(k) && /^\d+$/.test(id)) out[k] = id;
+    }
+    return out;
+  } catch {
+    console.error("[whatsapp] META_CAPI_DATASETS is not valid JSON; ignored");
+    return {};
+  }
+}
+
+/**
+ * Where an event goes: the WhatsApp Business Account of the number the client wrote to
+ * (default: the main number's), and that account's dataset.
+ */
+export function capiConfig(phoneNumberId?: string | null) {
+  const wabaId = numberForPhoneNumberId(phoneNumberId)?.wabaId || waNumber("PRIMARY").wabaId;
+  const datasetId = (wabaId && capiDatasets()[wabaId]) || env("META_CAPI_DATASET_ID");
   const token = env("META_CAPI_ACCESS_TOKEN") || accessToken();
-  const wabaId = waNumber("PRIMARY").wabaId;
   return {
     datasetId,
     token,
@@ -64,14 +91,14 @@ const TIMEOUT_MS = 10_000;
  * An event already sent for this client is not sent again (and Meta deduplicates on event_id).
  */
 export async function reportLeadToMeta(
-  conv: { id: string; ctwaClid: string | null },
+  conv: { id: string; ctwaClid: string | null; lastInboundPhoneNumberId: string | null },
   leadStatus: LeadStatus,
   actorId: string
 ): Promise<CapiOutcome> {
   const eventName = capiEventMap()[leadStatus] ?? null;
   if (!eventName) return { status: "skipped", eventName: null, detail: "Qualification non transmise à Meta" };
 
-  const cfg = capiConfig();
+  const cfg = capiConfig(conv.lastInboundPhoneNumberId);
   const eventId = `wa-${conv.id}-${eventName}`;
   const record = async (o: CapiOutcome) => {
     try {

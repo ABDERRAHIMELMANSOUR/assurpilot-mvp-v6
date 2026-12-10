@@ -1191,6 +1191,9 @@ Conversations WhatsApp avec les clients, dans l'application (`src/lib/whatsapp/`
   `QualifiedLead`, réglable par `META_CAPI_EVENTS`) est envoyée à la **Conversions API** de Meta
   (`action_source: business_messaging`, identifiant de clic seulement : ni nom, ni numéro, ni message), une
   fois par client, et journalisée (`wa_conversion_events`). Désactivé tant que `META_CAPI_DATASET_ID` est vide.
+  L'événement porte le compte WhatsApp Business du numéro sur lequel le client a écrit ; Meta attend le dataset
+  relié à ce compte (`GET /{waba-id}/dataset`) et un jeton avec `whatsapp_business_manage_events`. Un dataset
+  différent par compte : `META_CAPI_DATASETS` (`{"<waba-id>":"<dataset-id>"}`).
 - **Fiches AZZUR par numéro / pôle** (`src/lib/whatsapp/azzur.ts`, carte de `/admin/whatsapp/config`) :
   chaque numéro WhatsApp appartient à un **pôle** (Santé ALM, Auto ALM, Santé CPA, Auto CPA ; ligne
   `whatsapp:pole:<phone_number_id>` dans `azzur_routes`, Santé ALM par défaut), et chaque pôle a **son lien
@@ -1236,6 +1239,14 @@ Conversations WhatsApp avec les clients, dans l'application (`src/lib/whatsapp/`
 - **Numéro principal / backup** (`/admin/whatsapp/config`, administrateur seul) : les deux numéros sont
   définis par variables d'environnement ; la bascule choisit le numéro d'envoi et est journalisée
   (`wa_switch_log`). Les deux numéros continuent de recevoir.
+- **Numéro dédié par pôle** (`src/lib/whatsapp/config.ts`) : `WHATSAPP_<PÔLE>_PHONE_NUMBER_ID`,
+  `_WABA_ID` et `_DISPLAY_NUMBER` (pôles `AUTO_ALM`, `SANTE_ALM`, `AUTO_CPA`, `SANTE_CPA`), chacun dans son propre
+  compte WhatsApp Business si besoin. Ce qui arrive sur ce numéro appartient à ce pôle (dispatching, fiche AZZUR) ;
+  une conversation est écrite depuis le numéro sur lequel le client a écrit, sinon depuis celui du pôle de son
+  conseiller ; un pôle sans numéro dédié utilise le numéro principal / backup actif. Les modèles d'un pôle sont lus
+  et envoyés dans le compte WhatsApp de son numéro (`alm_auto_premier_contact` pour Auto ALM) ; un modèle absent
+  de ce compte chez Meta ne s'envoie pas. Le webhook est le même : l'app Meta doit être abonnée à chaque compte
+  WhatsApp (`POST /{waba-id}/subscribed_apps`) et le jeton doit y avoir accès.
 - **Tables** : `wa_conversations`, `wa_messages`, `wa_switch_log`, `wa_dispatch`, `wa_media`,
   `wa_conversion_events` (+ colonnes `wa_conversations.initiatedById`, `wa_conversations.azzur*`,
   `wa_conversations.ad*/ctwaClid/lead*`, `wa_messages.mediaId/mediaMime/mediaFilename`) — créées par

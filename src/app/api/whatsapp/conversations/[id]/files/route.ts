@@ -1,7 +1,7 @@
 // src/app/api/whatsapp/conversations/[id]/files/route.ts
 //
 // POST multipart/form-data { file, caption? }: sends an image, a document, a video
-// or a voice message (recorded in the page) to the client, from the ACTIVE number.
+// or a voice message (recorded in the page) to the client, from the conversation's number.
 // Same rules as a text: inside the client's 24-hour window only, by the
 // conversation's adviser, their coach or an administrator; the sender is recorded.
 // 4 MB at most (src/lib/whatsapp/outboundMedia.ts).
