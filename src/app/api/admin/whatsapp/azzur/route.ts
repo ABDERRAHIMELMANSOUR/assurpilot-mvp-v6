@@ -58,7 +58,14 @@ async function state() {
     // Phone number ids are not secret, but the page only needs the slot and the shown number.
     numbers: allNumbers()
       .filter((n) => n.configured)
-      .map((n) => ({ slot: n.slot, label: n.label, displayNumber: n.displayNumber, pole: poleOfNumber(n.phoneNumberId, settings.poles) })),
+      .map((n) => ({
+        slot: n.slot,
+        label: n.label,
+        displayNumber: n.displayNumber,
+        pole: poleOfNumber(n.phoneNumberId, settings.poles),
+        // A pôle's dedicated number belongs to that pôle; only main / backup are set here.
+        fixed: n.pole !== null,
+      })),
     poles: ROUTE_KEYS.map((key) => ({
       key,
       label: ROUTE_LABEL[key],

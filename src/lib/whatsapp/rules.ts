@@ -110,7 +110,7 @@ export const STATUS_LABEL: Record<string, string> = {
 //
 // Each template belongs to one or more pôles (SANTE_ALM, AUTO_ALM, SANTE_CPA,
 // AUTO_CPA): an adviser only sees and sends the templates of their own pôle (their
-// team). The three ALM templates are Santé ALM, the only number in service.
+// team). The three ALM templates are Santé ALM; alm_auto_premier_contact is Auto ALM.
 // WHATSAPP_TEMPLATES (JSON array) adds templates approved later in Meta, or changes the
 // pôles of an existing one, without a code change:
 //   [{"name":"alm_auto_confirmation","label":"Confirmation (Auto)","poles":["AUTO_ALM"]}]
@@ -123,6 +123,8 @@ export const TEMPLATES: readonly TemplateDef[] = [
   { name: "alm_confirmation_demande", label: "Confirmation de demande", poles: ["SANTE_ALM"] },
   { name: "alm_appel_sans_reponse", label: "Appel sans réponse", poles: ["SANTE_ALM"] },
   { name: "alm_appel_manque", label: "Appel manqué", poles: ["SANTE_ALM"] },
+  // Auto ALM (number +33 7 80 90 05 34): to be created and approved in that number's account.
+  { name: "alm_auto_premier_contact", label: "Premier contact (Auto)", poles: ["AUTO_ALM"] },
 ];
 
 const NAME_RE = /^[a-z0-9_]{1,512}$/;

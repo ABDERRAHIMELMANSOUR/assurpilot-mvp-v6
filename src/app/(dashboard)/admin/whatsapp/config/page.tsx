@@ -9,7 +9,7 @@ import { useCallback, useEffect, useState } from "react";
 import { fetchJson, errorMessage } from "@/lib/fetchJson";
 import WhatsAppAzzurCard from "@/components/ui/WhatsAppAzzurCard";
 
-type Num = { slot: "PRIMARY" | "BACKUP"; label: string; displayNumber: string; phoneNumberId: string; wabaId: string; configured: boolean };
+type Num = { slot: string; pole: string | null; label: string; displayNumber: string; phoneNumberId: string; wabaId: string; configured: boolean };
 type Config = {
   activeSlot: "PRIMARY" | "BACKUP";
   numbers: Num[];
@@ -50,7 +50,7 @@ export default function WhatsAppConfigPage() {
 
   useEffect(() => { void load(); }, [load]);
 
-  async function switchTo(slot: "PRIMARY" | "BACKUP") {
+  async function switchTo(slot: string) {
     if (!cfg || slot === cfg.activeSlot) return;
     setBusy(true);
     try {
@@ -88,15 +88,24 @@ export default function WhatsAppConfigPage() {
             <p className="text-sm text-slate-500 mb-4">
               Les messages partent du numéro actif. Les deux numéros continuent de recevoir. Après une bascule, un client
               qui n&apos;a jamais écrit au nouveau numéro ne peut recevoir qu&apos;un modèle (fenêtre de 24 h propre à chaque numéro).
+              Un pôle qui a son numéro dédié (variables WHATSAPP_&lt;PÔLE&gt;_PHONE_NUMBER_ID…) écrit à ses clients depuis ce numéro,
+              sans bascule.
             </p>
             <div className="grid gap-3 md:grid-cols-2">
               {cfg.numbers.map((n) => {
-                const active = n.slot === cfg.activeSlot;
+                const dedicated = !!n.pole;
+                const active = dedicated || n.slot === cfg.activeSlot;
                 return (
                   <div key={n.slot} className={`rounded-xl border p-4 ${active ? "border-emerald-300 bg-emerald-50" : "border-slate-200"}`}>
                     <div className="flex items-center justify-between">
                       <p className="font-medium text-slate-900">{n.label}</p>
-                      {active ? <span className="badge badge-green">Actif</span> : <span className="badge badge-gray">En attente</span>}
+                      {dedicated ? (
+                        <span className="badge badge-green">Numéro dédié du pôle</span>
+                      ) : active ? (
+                        <span className="badge badge-green">Actif</span>
+                      ) : (
+                        <span className="badge badge-gray">En attente</span>
+                      )}
                     </div>
                     <p className="text-sm text-slate-700 mt-1">{n.displayNumber || "Numéro non renseigné"}</p>
                     <p className="text-xs text-slate-500 mt-1">Phone Number ID : {n.phoneNumberId || "non configuré"}</p>
