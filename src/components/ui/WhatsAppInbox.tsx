@@ -30,6 +30,12 @@ import { ACCEPT, PendingFile, VoiceRecorder, preparePickedFile } from "@/compone
 import { failureHint } from "@/lib/whatsapp/errors";
 
 type Mode = "conseiller" | "coach" | "admin";
+
+/** A request that hangs is given up after this, so the next refresh can run. */
+const REQUEST_TIMEOUT_MS = 20_000;
+function timeoutSignal(): AbortSignal | undefined {
+  return typeof AbortSignal !== "undefined" && "timeout" in AbortSignal ? AbortSignal.timeout(REQUEST_TIMEOUT_MS) : undefined;
+}
 type Person = { id: string; nom: string; prenom: string };
 
 type ConversationRow = {
@@ -310,40 +316,50 @@ export default function WhatsAppInbox({ mode }: { mode: Mode }) {
   }, [ownerFilter, debouncedQ, leadFilter]);
 
   // Answers can come back out of order (a poll still running when a filter changes or
-  // another conversation is opened): only the latest request of each kind is shown,
-  // and a conversation's messages only while it is still the one open. Without this,
-  // the panel could show another client's messages under the selected conversation.
+  // another conversation is opened). An answer is shown when it is for what is on
+  // screen now (the current filters, the conversation still open) and is not older
+  // than the one already shown. It must never wait for a later request to finish:
+  // the first answer for the conversation just opened is shown at once.
   const listSeq = useRef(0);
+  const listShown = useRef(0);
+  const listUrlRef = useRef(listUrl);
+  listUrlRef.current = listUrl;
   const detailSeq = useRef(0);
+  const detailShown = useRef(0);
   const selectedRef = useRef<string | null>(null);
   selectedRef.current = selectedId;
 
   const loadList = useCallback(async () => {
     const seq = ++listSeq.current;
+    const url = listUrl;
+    const current = () => url === listUrlRef.current && seq > listShown.current;
     try {
-      const data = await fetchJson<{ conversations: ConversationRow[]; total?: number }>(listUrl);
-      if (seq !== listSeq.current) return;
+      const data = await fetchJson<{ conversations: ConversationRow[]; total?: number }>(url, { signal: timeoutSignal() });
+      if (!current()) return;
+      listShown.current = seq;
       setRows(data.conversations);
       setTotal(data.total ?? data.conversations.length);
       setListError("");
     } catch (err) {
-      if (seq !== listSeq.current) return;
+      if (!current()) return;
       setListError(errorMessage(err, "Impossible de charger les conversations."));
     } finally {
-      if (seq === listSeq.current) setLoading(false);
+      setLoading(false);
     }
   }, [listUrl]);
 
   const loadDetail = useCallback(async (id: string) => {
     const seq = ++detailSeq.current;
+    const current = () => selectedRef.current === id && seq > detailShown.current;
     try {
-      const data = await fetchJson<Detail>(`/api/whatsapp/conversations/${id}`);
-      if (seq !== detailSeq.current || selectedRef.current !== id) return;
+      const data = await fetchJson<Detail>(`/api/whatsapp/conversations/${id}`, { signal: timeoutSignal() });
+      if (!current()) return;
+      detailShown.current = seq;
       const gone = deletedIds.current;
       setDetail(gone.size ? { ...data, messages: data.messages.filter((m) => !gone.has(m.id)) } : data);
       setDetailError("");
     } catch (err) {
-      if (seq !== detailSeq.current || selectedRef.current !== id) return;
+      if (!current()) return;
       setDetailError(errorMessage(err, "Impossible d'ouvrir la conversation."));
     }
   }, []);
@@ -354,6 +370,7 @@ export default function WhatsAppInbox({ mode }: { mode: Mode }) {
   }, []);
   useEffect(() => {
     setDetail(null);
+    setDetailError("");
     setSendError("");
     setPending(null);
     setLeadNote("");
@@ -494,8 +511,8 @@ export default function WhatsAppInbox({ mode }: { mode: Mode }) {
     try {
       await fetchJson(`/api/whatsapp/conversations/${convId}/messages/${messageId}`, { method: "DELETE" });
       deletedIds.current.add(messageId);
-      // Any poll still in flight is now stale: its answer is ignored (loadDetail's seq check).
-      detailSeq.current++;
+      // Any poll still in flight is now stale: its answer is ignored (older than what is shown).
+      detailShown.current = detailSeq.current;
       setDetail((d) => (d && d.conversation.id === convId ? { ...d, messages: d.messages.filter((m) => m.id !== messageId) } : d));
       setConfirmDelete(null);
       void loadDetail(convId);
@@ -629,7 +646,8 @@ export default function WhatsAppInbox({ mode }: { mode: Mode }) {
         <div className="flex flex-col min-h-[560px]">
           {!selectedId && <div className="m-auto text-sm text-slate-500">Choisissez une conversation.</div>}
           {selectedId && detailError && <div className="p-4 text-sm text-rose-700">{detailError}</div>}
-          {selectedId && detail && (
+          {selectedId && !detail && !detailError && <div className="m-auto text-sm text-slate-500">Ouverture de la conversation…</div>}
+          {selectedId && detail && detail.conversation.id === selectedId && (
             <>
               <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between flex-wrap gap-2">
                 <div>
