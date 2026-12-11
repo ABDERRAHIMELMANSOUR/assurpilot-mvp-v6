@@ -15,7 +15,7 @@ import { withWhatsAppTables } from "@/lib/whatsapp/tables";
 import { scheduleWhatsAppAzzur } from "@/lib/whatsapp/azzur";
 import { routeKeyFor } from "@/lib/azzurRouting";
 import { sendingNumberForPole } from "@/lib/whatsapp/config";
-import { composerState } from "@/lib/whatsapp/rules";
+import { composerState, isFromAd } from "@/lib/whatsapp/rules";
 import { conversationPole, lastOutboundAt } from "@/lib/whatsapp/send";
 
 export const runtime = "nodejs";
@@ -75,10 +75,12 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
       },
       // Client from a Meta ad, and their qualification (src/lib/whatsapp/capi.ts).
       lead: {
-        fromAd: !!(conv.ctwaClid || conv.adSourceId),
+        fromAd: isFromAd(conv),
+        // Meta's referral (with the click id) or only the ad's prefilled message.
+        adVia: conv.ctwaClid || conv.adSourceId ? "referral" : conv.adPrefillAt ? "prefill" : null,
         adHeadline: conv.adHeadline,
         adSourceUrl: conv.adSourceUrl,
-        adAt: conv.adReferralAt,
+        adAt: conv.adReferralAt ?? conv.adPrefillAt,
         status: conv.leadStatus,
         qualifiedAt: conv.leadQualifiedAt,
         conversions,

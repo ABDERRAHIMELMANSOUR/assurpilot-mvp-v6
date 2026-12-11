@@ -3,7 +3,7 @@
 // GET : the conversations the viewer may see (src/lib/whatsapp/scope.ts), most
 //       recent first. Filters: ?owner=<userId> (a coach's adviser, or anyone for an
 //       admin), ?unassigned=1 (admin, coach: the queue), ?q= (number or name),
-//       ?lead=ad (clients from a Meta ad) | todo (from an ad, not qualified yet) |
+//       ?lead=ad (clients from a Meta ad: referral or ad prefilled message) | todo (from an ad, not qualified yet) |
 //       INTERESSE | CURIEUX | PAS_INTERESSE.
 // POST: "Nouvelle conversation" — write first to a client with an approved template.
 //       { phone, clientName?, ownerUserId?, templateName, params[] }
@@ -21,7 +21,7 @@ import { assertCanAssign, canReply, conversationScopeFor } from "@/lib/whatsapp/
 import { withWhatsAppTables, WHATSAPP_TABLES_HINT, isMissingTable } from "@/lib/whatsapp/tables";
 import { activeNumber, sendingNumberForPole } from "@/lib/whatsapp/config";
 import { loadWaAzzurSettings } from "@/lib/whatsapp/azzur";
-import { composerState, isLeadStatus, toWaId } from "@/lib/whatsapp/rules";
+import { composerState, isFromAd, isLeadStatus, toWaId } from "@/lib/whatsapp/rules";
 import { adviserName, adviserPole, assertSendConfigured, conversationPoleOf, lastOutboundAtMany, parseSendRequest, sendInConversation } from "@/lib/whatsapp/send";
 import { scheduleWhatsAppAzzur } from "@/lib/whatsapp/azzur";
 
@@ -40,7 +40,9 @@ export async function GET(req: NextRequest) {
     if (owner) clauses.push({ ownerUserId: owner });
     if (p.get("unassigned") === "1") clauses.push({ ownerUserId: null });
     const lead = p.get("lead");
-    const fromAd: Prisma.WaConversationWhereInput = { OR: [{ ctwaClid: { not: null } }, { adSourceId: { not: null } }] };
+    const fromAd: Prisma.WaConversationWhereInput = {
+      OR: [{ ctwaClid: { not: null } }, { adSourceId: { not: null } }, { adPrefillAt: { not: null } }],
+    };
     if (lead === "ad") clauses.push(fromAd);
     else if (lead === "todo") clauses.push(fromAd, { leadStatus: null });
     else if (isLeadStatus(lead)) clauses.push({ leadStatus: lead });
@@ -90,7 +92,7 @@ export async function GET(req: NextRequest) {
         unreadCount: c.unreadCount,
         windowOpen: state === "open",
         composerState: state,
-        fromAd: !!(c.ctwaClid || c.adSourceId),
+        fromAd: isFromAd(c),
         leadStatus: c.leadStatus,
         };
       }),

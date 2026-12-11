@@ -238,3 +238,8 @@ export const LEAD_LABEL: Record<LeadStatus, string> = {
 export function isLeadStatus(v: unknown): v is LeadStatus {
   return typeof v === "string" && (LEAD_STATUSES as readonly string[]).includes(v);
 }
+
+/** A client who came from a Meta ad: Meta's referral, or an ad's prefilled first message. */
+export function isFromAd(c: { ctwaClid: string | null; adSourceId: string | null; adPrefillAt: Date | null }): boolean {
+  return !!(c.ctwaClid || c.adSourceId || c.adPrefillAt);
+}
