@@ -16,6 +16,7 @@ import { scheduleWhatsAppAzzur } from "@/lib/whatsapp/azzur";
 import { routeKeyFor } from "@/lib/azzurRouting";
 import { sendingNumberForPole } from "@/lib/whatsapp/config";
 import { composerState, isFromAd } from "@/lib/whatsapp/rules";
+import { canDeleteMessages } from "@/lib/whatsapp/deleteMessage";
 import { conversationPole, lastOutboundAt } from "@/lib/whatsapp/send";
 
 export const runtime = "nodejs";
@@ -28,8 +29,9 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
     const user = await requireUser();
     const conv = await withWhatsAppTables(() => loadVisibleConversation(user, params.id));
     const [messages, number, lastOutAt, conversions] = await Promise.all([
-      prisma.waMessage.findMany({
-        where: { conversationId: conv.id },
+      // A message deleted from the CRM (src/lib/whatsapp/deleteMessage.ts) is never shown again.
+      withWhatsAppTables(() => prisma.waMessage.findMany({
+        where: { conversationId: conv.id, deletedAt: null },
         orderBy: { createdAt: "desc" },
         take: MAX_MESSAGES,
         select: {
@@ -37,7 +39,7 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
           status: true, errorCode: true, errorTitle: true, createdAt: true, statusAt: true,
           phoneNumberId: true, sentById: true, mediaId: true, mediaMime: true, mediaFilename: true,
         },
-      }),
+      })),
       conversationPole(conv).then((pole) => sendingNumberForPole(pole)),
       lastOutboundAt(conv.id),
       prisma.waConversionEvent.findMany({
@@ -112,6 +114,8 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
       canReply: canReply(user, conv),
       canQualify: user.role !== "CONSEILLER" || conv.ownerUserId === user.userId,
       canAssign: user.role !== "CONSEILLER",
+      // "⋯ > Supprimer" on each message: administrators and responsables (checked again on DELETE).
+      canDelete: canDeleteMessages(user),
     });
   } catch (error) {
     return handleApiError(error, "GET /api/whatsapp/conversations/[id]");

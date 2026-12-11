@@ -3,7 +3,7 @@
 // Creates the WhatsApp tables on first use, as the Keyyo and routing journals do,
 // so the feature works without anyone running SQL by hand. CREATE ... IF NOT
 // EXISTS only: nothing else is touched. Same text as prisma/sql/011-whatsapp.sql followed by
-// prisma/sql/012-whatsapp-dispatch.sql and 013-whatsapp-azzur.sql, 015-whatsapp-leads.sql and 016-whatsapp-ad-prefill.sql.
+// prisma/sql/012-whatsapp-dispatch.sql and 013-whatsapp-azzur.sql, 015-whatsapp-leads.sql, 016-whatsapp-ad-prefill.sql and 017-whatsapp-message-delete.sql.
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 
@@ -133,12 +133,37 @@ BEGIN
   );
   CREATE INDEX IF NOT EXISTS "wa_conversion_events_conversationId_createdAt_idx" ON public."wa_conversion_events"("conversationId", "createdAt");
   ALTER TABLE public."wa_conversion_events" ENABLE ROW LEVEL SECURITY;
+  -- 017: message deleted from the CRM (admins and responsables only, checked here too).
+  ALTER TABLE public."wa_messages" ADD COLUMN IF NOT EXISTS "deletedAt" TIMESTAMP(3);
+  ALTER TABLE public."wa_messages" ADD COLUMN IF NOT EXISTS "deletedById" TEXT;
+  CREATE OR REPLACE FUNCTION public.wa_messages_check_delete() RETURNS trigger
+  LANGUAGE plpgsql AS $fn$
+  BEGIN
+    IF OLD."deletedAt" IS NOT NULL AND NEW."deletedAt" IS NULL THEN
+      RAISE EXCEPTION 'wa_messages: un message supprimé ne peut pas être restauré';
+    END IF;
+    IF NEW."deletedAt" IS NOT NULL AND OLD."deletedAt" IS NULL THEN
+      IF NEW."deletedById" IS NULL OR NOT EXISTS (
+        SELECT 1 FROM public."users" u
+        WHERE u."id" = NEW."deletedById" AND u."isActive" AND u."role" IN ('ADMINISTRATEUR', 'SUPERVISEUR')
+      ) THEN
+        RAISE EXCEPTION 'wa_messages: suppression réservée aux administrateurs et responsables';
+      END IF;
+    END IF;
+    RETURN NEW;
+  END
+  $fn$;
+  IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'wa_messages_check_delete') THEN
+    CREATE TRIGGER wa_messages_check_delete
+      BEFORE UPDATE OF "deletedAt", "deletedById" ON public."wa_messages"
+      FOR EACH ROW EXECUTE FUNCTION public.wa_messages_check_delete();
+  END IF;
 END
 $whatsapp$`;
 
 export const WHATSAPP_TABLES_HINT =
   "Les tables WhatsApp n'ont pas pu être créées dans la base (droits insuffisants ?) : " +
-  "exécutez prisma/sql/011-whatsapp.sql puis 012-whatsapp-dispatch.sql, 013-whatsapp-azzur.sql, 015-whatsapp-leads.sql et 016-whatsapp-ad-prefill.sql dans le SQL editor.";
+  "exécutez prisma/sql/011-whatsapp.sql puis 012-whatsapp-dispatch.sql, 013-whatsapp-azzur.sql, 015-whatsapp-leads.sql, 016-whatsapp-ad-prefill.sql et 017-whatsapp-message-delete.sql dans le SQL editor.";
 
 let ready: Promise<void> | null = null;
 

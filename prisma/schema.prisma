@@ -365,6 +365,10 @@ model WaMessage {
   mediaId          String?
   mediaMime        String?
   mediaFilename    String?
+  // Deleted from the CRM by an administrator or a responsable (soft delete: never shown
+  // again, file removed from wa_media). Meta cannot unsend a delivered message.
+  deletedAt        DateTime?
+  deletedById      String?
 
   conversation WaConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
 
