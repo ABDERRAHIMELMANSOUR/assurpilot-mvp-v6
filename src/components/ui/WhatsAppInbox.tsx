@@ -25,6 +25,7 @@ import { AZZUR_OUTCOME_LABEL } from "@/components/ui/WhatsAppAzzurCard";
 import { OPEN_EVENT, setOpenConversation } from "@/lib/whatsapp/notify";
 import { COMPOSER_LABEL, LEAD_LABEL, LEAD_STATUSES, templateAllowedFor, type ComposerState, type LeadStatus } from "@/lib/whatsapp/rules";
 import { ACCEPT, PendingFile, VoiceRecorder, preparePickedFile } from "@/components/ui/WhatsAppAttach";
+import { failureHint } from "@/lib/whatsapp/errors";
 
 type Mode = "conseiller" | "coach" | "admin";
 type Person = { id: string; nom: string; prenom: string };
@@ -52,6 +53,7 @@ type Message = {
   body: string;
   templateName: string | null;
   status: string;
+  errorCode: string | null;
   errorTitle: string | null;
   createdAt: string;
   media: { url: string; mime: string; filename: string | null } | null;
@@ -229,6 +231,13 @@ export default function WhatsAppInbox({ mode }: { mode: Mode }) {
   // Filters
   const [ownerFilter, setOwnerFilter] = useState(""); // "" = all, "__none" = unassigned (admin, coach)
   const [q, setQ] = useState("");
+  // The search is sent once typing pauses, not on every key.
+  const [debouncedQ, setDebouncedQ] = useState("");
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedQ(q), 350);
+    return () => clearTimeout(t);
+  }, [q]);
+  const [total, setTotal] = useState(0);
   const [leadFilter, setLeadFilter] = useState(""); // "" | ad | todo | INTERESSE | CURIEUX | PAS_INTERESSE
 
   // Composer
@@ -250,30 +259,46 @@ export default function WhatsAppInbox({ mode }: { mode: Mode }) {
     const sp = new URLSearchParams();
     if (ownerFilter === "__none") sp.set("unassigned", "1");
     else if (ownerFilter) sp.set("owner", ownerFilter);
-    if (q.trim()) sp.set("q", q.trim());
+    if (debouncedQ.trim()) sp.set("q", debouncedQ.trim());
     if (leadFilter) sp.set("lead", leadFilter);
     const s = sp.toString();
     return "/api/whatsapp/conversations" + (s ? `?${s}` : "");
-  }, [ownerFilter, q, leadFilter]);
+  }, [ownerFilter, debouncedQ, leadFilter]);
+
+  // Answers can come back out of order (a poll still running when a filter changes or
+  // another conversation is opened): only the latest request of each kind is shown,
+  // and a conversation's messages only while it is still the one open. Without this,
+  // the panel could show another client's messages under the selected conversation.
+  const listSeq = useRef(0);
+  const detailSeq = useRef(0);
+  const selectedRef = useRef<string | null>(null);
+  selectedRef.current = selectedId;
 
   const loadList = useCallback(async () => {
+    const seq = ++listSeq.current;
     try {
-      const data = await fetchJson<{ conversations: ConversationRow[] }>(listUrl);
+      const data = await fetchJson<{ conversations: ConversationRow[]; total?: number }>(listUrl);
+      if (seq !== listSeq.current) return;
       setRows(data.conversations);
+      setTotal(data.total ?? data.conversations.length);
       setListError("");
     } catch (err) {
+      if (seq !== listSeq.current) return;
       setListError(errorMessage(err, "Impossible de charger les conversations."));
     } finally {
-      setLoading(false);
+      if (seq === listSeq.current) setLoading(false);
     }
   }, [listUrl]);
 
   const loadDetail = useCallback(async (id: string) => {
+    const seq = ++detailSeq.current;
     try {
       const data = await fetchJson<Detail>(`/api/whatsapp/conversations/${id}`);
+      if (seq !== detailSeq.current || selectedRef.current !== id) return;
       setDetail(data);
       setDetailError("");
     } catch (err) {
+      if (seq !== detailSeq.current || selectedRef.current !== id) return;
       setDetailError(errorMessage(err, "Impossible d'ouvrir la conversation."));
     }
   }, []);
@@ -308,7 +333,18 @@ export default function WhatsAppInbox({ mode }: { mode: Mode }) {
   }, [selectedId]);
 
   // No push channel on serverless: a short poll, paused while the tab is hidden.
-  usePolling(() => { void loadList(); if (selectedId) void loadDetail(selectedId); }, 8000);
+  // A round is skipped while the previous one is still running (slow network), so
+  // requests never pile up.
+  const polling = useRef(false);
+  usePolling(async () => {
+    if (polling.current) return;
+    polling.current = true;
+    try {
+      await Promise.all([loadList(), selectedId ? loadDetail(selectedId) : Promise.resolve()]);
+    } finally {
+      polling.current = false;
+    }
+  }, 8000);
 
   useEffect(() => { bottomRef.current?.scrollIntoView({ block: "end" }); }, [detail?.messages.length]);
 
@@ -473,6 +509,11 @@ export default function WhatsAppInbox({ mode }: { mode: Mode }) {
         <div className="border-b md:border-b-0 md:border-r border-slate-200 overflow-y-auto max-h-[70vh]">
           {loading && <p className="p-4 text-sm text-slate-500">Chargement…</p>}
           {!loading && rows.length === 0 && <p className="p-4 text-sm text-slate-500">Aucune conversation.</p>}
+          {total > rows.length && (
+            <p className="px-4 py-2 text-xs text-slate-500 bg-slate-50 border-b border-slate-100">
+              {rows.length} conversations les plus récentes sur {total} : utilisez la recherche ou les filtres pour les autres.
+            </p>
+          )}
           {rows.map((c) => (
             <button
               key={c.id}
@@ -575,7 +616,9 @@ export default function WhatsAppInbox({ mode }: { mode: Mode }) {
                         {formatTime(m.createdAt)}
                         {m.direction === "OUT" && <StatusMark status={m.status} />}
                       </p>
-                      {m.status === "failed" && m.errorTitle && <p className="text-[11px] text-rose-600 mt-0.5">{m.errorTitle}</p>}
+                      {m.status === "failed" && (m.errorCode || m.errorTitle) && (
+                        <p className="text-[11px] text-rose-600 mt-0.5" title={m.errorTitle ?? undefined}>{failureHint(m.errorCode, m.errorTitle)}</p>
+                      )}
                     </div>
                   </div>
                 ))}
