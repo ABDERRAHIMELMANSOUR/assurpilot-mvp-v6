@@ -68,7 +68,13 @@ export async function GET(req: NextRequest) {
       ),
       activeNumber(),
     ]);
-    const [lastOut, settings] = await Promise.all([lastOutboundAtMany(rows.map((c) => c.id)), loadWaAzzurSettings()]);
+    const [lastOut, settings, total] = await Promise.all([
+      lastOutboundAtMany(rows.map((c) => c.id)),
+      loadWaAzzurSettings(),
+      // The list shows the MAX_ROWS most recent: say how many there are in all, so the
+      // older ones are known to be there (reachable with the search and the filters).
+      rows.length < MAX_ROWS ? Promise.resolve(rows.length) : prisma.waConversation.count({ where: { AND: clauses } }),
+    ]);
     // Each conversation is written from its pôle's number: its window is that number's.
     const numberIds = new Map<string, string>();
     for (const c of rows) {
@@ -78,6 +84,7 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json({
       activeSlot: number.slot,
+      total,
       conversations: rows.map((c) => {
         const state = composerState(c, lastOut.get(c.id) ?? null, numberIds.get(c.id) ?? number.phoneNumberId).state;
         return {
