@@ -11,12 +11,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import {
-  OPEN_EVENT, firstTimeSeen, isOpenAndVisible, playChime, soundEnabled, unlockAudio, useWhatsAppSound,
+  NEW_MESSAGES_EVENT, OPEN_EVENT, firstTimeSeen, isOpenAndVisible, playChime, soundEnabled, unlockAudio, useWhatsAppSound,
 } from "@/lib/whatsapp/notify";
 
 type Item = { messageId: string; conversationId: string; client: string; text: string; at: string; unassigned: boolean };
 
-const POLL_MS = 10_000;
+const POLL_MS = 15_000;
 /** Meta's timestamp can be a little older than the arrival: ask again over this margin. */
 const OVERLAP_MS = 2 * 60 * 1000;
 const TOAST_MS = 12_000;
@@ -72,6 +72,7 @@ export default function WhatsAppNotifier() {
     const notify = (items: Item[]) => {
       const fresh = items.filter((m) => !shown.current.has(m.messageId));
       fresh.forEach((m) => shown.current.add(m.messageId));
+      if (fresh.length) window.dispatchEvent(new CustomEvent(NEW_MESSAGES_EVENT));
       // Not for the conversation the user is reading, nor twice across tabs.
       const toShow = fresh.filter((m) => !isOpenAndVisible(m.conversationId) && firstTimeSeen(m.messageId));
       if (!toShow.length) return;
