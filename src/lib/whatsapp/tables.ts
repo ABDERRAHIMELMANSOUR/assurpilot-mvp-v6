@@ -3,7 +3,7 @@
 // Creates the WhatsApp tables on first use, as the Keyyo and routing journals do,
 // so the feature works without anyone running SQL by hand. CREATE ... IF NOT
 // EXISTS only: nothing else is touched. Same text as prisma/sql/011-whatsapp.sql followed by
-// prisma/sql/012-whatsapp-dispatch.sql and 013-whatsapp-azzur.sql and 015-whatsapp-leads.sql.
+// prisma/sql/012-whatsapp-dispatch.sql and 013-whatsapp-azzur.sql, 015-whatsapp-leads.sql and 016-whatsapp-ad-prefill.sql.
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 
@@ -114,6 +114,8 @@ BEGIN
   ALTER TABLE public."wa_conversations" ADD COLUMN IF NOT EXISTS "adHeadline" TEXT;
   ALTER TABLE public."wa_conversations" ADD COLUMN IF NOT EXISTS "ctwaClid" TEXT;
   ALTER TABLE public."wa_conversations" ADD COLUMN IF NOT EXISTS "adReferralAt" TIMESTAMP(3);
+  -- 016: client whose first message was a Meta ad's prefilled message.
+  ALTER TABLE public."wa_conversations" ADD COLUMN IF NOT EXISTS "adPrefillAt" TIMESTAMP(3);
   ALTER TABLE public."wa_conversations" ADD COLUMN IF NOT EXISTS "leadStatus" TEXT;
   ALTER TABLE public."wa_conversations" ADD COLUMN IF NOT EXISTS "leadQualifiedAt" TIMESTAMP(3);
   ALTER TABLE public."wa_conversations" ADD COLUMN IF NOT EXISTS "leadQualifiedById" TEXT;
@@ -136,7 +138,7 @@ $whatsapp$`;
 
 export const WHATSAPP_TABLES_HINT =
   "Les tables WhatsApp n'ont pas pu être créées dans la base (droits insuffisants ?) : " +
-  "exécutez prisma/sql/011-whatsapp.sql puis 012-whatsapp-dispatch.sql, 013-whatsapp-azzur.sql et 015-whatsapp-leads.sql dans le SQL editor.";
+  "exécutez prisma/sql/011-whatsapp.sql puis 012-whatsapp-dispatch.sql, 013-whatsapp-azzur.sql, 015-whatsapp-leads.sql et 016-whatsapp-ad-prefill.sql dans le SQL editor.";
 
 let ready: Promise<void> | null = null;
 

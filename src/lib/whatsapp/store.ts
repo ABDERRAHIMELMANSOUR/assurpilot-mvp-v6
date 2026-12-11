@@ -10,6 +10,7 @@
 // When the WhatsApp dispatching is on, src/lib/whatsapp/dispatch.ts decides
 // instead (that adviser if they are active, otherwise in turn).
 import { Prisma } from "@prisma/client";
+import { isAdPrefill } from "@/lib/whatsapp/adPrefill";
 import { prisma } from "@/lib/prisma";
 import { normalizePhone } from "@/lib/phone";
 import { slotForPhoneNumberId } from "@/lib/whatsapp/config";
@@ -188,6 +189,11 @@ async function ingestInbound(
   const body = inboundText(m);
   const media = inboundMedia(m);
 
+  // The very first message of a conversation the client started, if it is a Meta ad's
+  // prefilled message: the client came from an ad even when Meta sent no referral.
+  const fromPrefill =
+    !conv.adPrefillAt && isAdPrefill(body) && (await prisma.waMessage.count({ where: { conversationId: conv.id } })) === 0;
+
   let createdId: string;
   try {
     const created = await prisma.waMessage.create({
@@ -220,6 +226,7 @@ async function ingestInbound(
       ...(newer ? { lastInboundAt: at, lastInboundPhoneNumberId: phoneNumberId } : {}),
       // The latest ad click wins: it is the one a qualified lead is reported against.
       ...(m.referral && (newer || !conv.adReferralAt) ? adReferral(m.referral, at) : {}),
+      ...(fromPrefill ? { adPrefillAt: at } : {}),
       // A brand-new conversation has no preview yet (its lastMessageAt is its creation time).
       ...(!conv.lastMessagePreview || at >= conv.lastMessageAt ? { lastMessageAt: at, lastMessagePreview: preview(body) } : {}),
     },

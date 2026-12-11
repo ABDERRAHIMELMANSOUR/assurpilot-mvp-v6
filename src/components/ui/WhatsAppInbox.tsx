@@ -66,6 +66,7 @@ type Detail = {
   composer: { state: ComposerState; awaitingUntil: string | null };
   lead: {
     fromAd: boolean;
+    adVia: "referral" | "prefill" | null;
     adHeadline: string | null;
     adSourceUrl: string | null;
     adAt: string | null;
@@ -188,7 +189,7 @@ function LeadPanel({ detail, busy, note, onQualify }: { detail: Detail; busy: bo
     <div className="mt-1 text-xs space-y-1">
       {lead.fromAd && (
         <p className="text-indigo-700">
-          Lead pub Meta{lead.adHeadline ? ` : « ${lead.adHeadline} »` : ""}
+          Lead pub Meta{lead.adHeadline ? ` : « ${lead.adHeadline} »` : lead.adVia === "prefill" ? " (message pré-rempli de la pub)" : ""}
           {lead.adAt ? ` (${formatTime(lead.adAt)})` : ""}
         </p>
       )}

@@ -320,6 +320,9 @@ model WaConversation {
   adHeadline               String?
   ctwaClid                 String?
   adReferralAt             DateTime?
+  // Client whose first message was a Meta ad's prefilled message (src/lib/whatsapp/adPrefill.ts):
+  // from an ad even when Meta sent no referral. When that message arrived.
+  adPrefillAt              DateTime?
   // Qualification by the adviser: INTERESSE | CURIEUX | PAS_INTERESSE (null: not qualified).
   leadStatus               String?
   leadQualifiedAt          DateTime?
