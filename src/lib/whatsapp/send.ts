@@ -13,6 +13,7 @@ import { outboundBody, type OutboundFile } from "@/lib/whatsapp/outboundMedia";
 import { routeKeyFor, type RouteKey } from "@/lib/azzurRouting";
 import { loadWaAzzurSettings, poleOfNumber } from "@/lib/whatsapp/azzur";
 import { findTemplate } from "@/lib/whatsapp/templates";
+import { withWhatsAppTables } from "@/lib/whatsapp/tables";
 
 export type SendRequest =
   | { type: "text"; body: string }
@@ -185,7 +186,9 @@ export async function sendInConversation(
         ? outboundBody(req.file, req.caption)
         : req.rendered ?? `[Modèle ${req.templateName}]${req.params.length ? " " + req.params.join(" · ") : ""}`;
 
-  const saved = await prisma.waMessage.create({
+  // Wrapped: on a database from before a new wa_messages column, the column is added
+  // and the row created again (nothing has been sent to Meta yet at this point).
+  const saved = await withWhatsAppTables(() => prisma.waMessage.create({
     data: {
       conversationId: conv.id,
       direction: "OUT",
@@ -199,7 +202,7 @@ export async function sendInConversation(
       sentById: senderId,
       ...(req.type === "media" ? { mediaMime: req.file.mime, mediaFilename: req.file.filename } : {}),
     },
-  });
+  }));
 
   let result: Awaited<ReturnType<typeof sendMessage>>;
   if (req.type === "media") {

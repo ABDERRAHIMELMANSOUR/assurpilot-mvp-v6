@@ -17,7 +17,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { handleApiError, requireUser } from "@/lib/api";
 import { conversationScopeFor } from "@/lib/whatsapp/scope";
-import { isMissingTable } from "@/lib/whatsapp/tables";
+import { isMissingTable, withWhatsAppTables } from "@/lib/whatsapp/tables";
 import { preview } from "@/lib/whatsapp/rules";
 
 export const runtime = "nodejs";
@@ -47,9 +47,10 @@ export async function GET(req: NextRequest) {
     const mine: Prisma.WaConversationWhereInput =
       user.role === "ADMINISTRATEUR" || user.role === "SUPERVISEUR" ? { OR: [{ ownerUserId: user.userId }, { ownerUserId: null }] } : { ownerUserId: user.userId };
 
-    const rows = await prisma.waMessage.findMany({
+    const rows = await withWhatsAppTables(() => prisma.waMessage.findMany({
       where: {
         direction: "IN",
+        deletedAt: null,
         createdAt: { gt: from },
         conversation: { AND: [conversationScopeFor(user), mine] },
       },
@@ -59,7 +60,7 @@ export async function GET(req: NextRequest) {
         id: true, type: true, body: true, createdAt: true,
         conversation: { select: { id: true, waId: true, clientName: true, ownerUserId: true } },
       },
-    });
+    }));
 
     return NextResponse.json({
       now,

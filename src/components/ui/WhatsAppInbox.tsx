@@ -14,6 +14,8 @@
 // preview of the exact message. The adviser's coach and the administrators answer
 // in the adviser's conversations too; every message shows who wrote it. "Nouvelle conversation" writes first to a
 // client with a template (src/components/ui/WhatsAppNewConversation.tsx).
+// Administrators and responsables get a "⋯" menu on each message to delete it from
+// the CRM (src/lib/whatsapp/deleteMessage.ts); the client keeps it on their phone.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { fetchJson, errorMessage } from "@/lib/fetchJson";
@@ -79,6 +81,8 @@ type Detail = {
   canReply: boolean;
   canQualify: boolean;
   canAssign: boolean;
+  /** Administrators and responsables: "⋯ > Supprimer" on each message (checked again by the API and the database). */
+  canDelete?: boolean;
   azzur: { outcome: string; ficheId: string | null; at: string | null; detail: string | null } | null;
 };
 
@@ -173,6 +177,40 @@ const LEAD_CLASS: Record<LeadStatus, string> = {
   PAS_INTERESSE: "border-slate-300 text-slate-600 bg-slate-100",
 };
 
+/** "⋯" next to a message (administrators and responsables): its menu holds "Supprimer". */
+function MessageMenu({ open, onToggle, onDelete, align }: { open: boolean; onToggle: () => void; onDelete: () => void; align: "left" | "right" }) {
+  return (
+    <div className="relative self-center">
+      <button
+        type="button"
+        aria-label="Actions sur le message"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={onToggle}
+        title="Actions sur le message"
+        className={`rounded-full px-1.5 leading-none text-lg hover:text-slate-700 hover:bg-slate-200 ${
+          open ? "text-slate-700 bg-slate-200" : "text-slate-400"
+        }`}
+      >
+        ⋯
+      </button>
+      {open && (
+        <>
+          <div className="fixed inset-0 z-10" onClick={onToggle} aria-hidden />
+          <div
+            role="menu"
+            className={`absolute z-20 mt-1 w-36 rounded-lg border border-slate-200 bg-white py-1 shadow-lg ${align === "right" ? "right-0" : "left-0"}`}
+          >
+            <button type="button" role="menuitem" onClick={onDelete} className="w-full px-3 py-1.5 text-left text-sm text-rose-700 hover:bg-rose-50">
+              🗑 Supprimer
+            </button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
 function StatusMark({ status }: { status: string }) {
   const cls =
     status === "read" ? "text-cyan-600" :
@@ -251,6 +289,12 @@ export default function WhatsAppInbox({ mode }: { mode: Mode }) {
   const [dragOver, setDragOver] = useState(false);
   const [qualifying, setQualifying] = useState(false);
   const [leadNote, setLeadNote] = useState("");
+  // "⋯" menu of a message, its confirmation, and messages deleted here: a poll that
+  // left before the deletion must not bring them back on screen.
+  const [menuFor, setMenuFor] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const deletedIds = useRef<Set<string>>(new Set());
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -295,7 +339,8 @@ export default function WhatsAppInbox({ mode }: { mode: Mode }) {
     try {
       const data = await fetchJson<Detail>(`/api/whatsapp/conversations/${id}`);
       if (seq !== detailSeq.current || selectedRef.current !== id) return;
-      setDetail(data);
+      const gone = deletedIds.current;
+      setDetail(gone.size ? { ...data, messages: data.messages.filter((m) => !gone.has(m.id)) } : data);
       setDetailError("");
     } catch (err) {
       if (seq !== detailSeq.current || selectedRef.current !== id) return;
@@ -312,6 +357,8 @@ export default function WhatsAppInbox({ mode }: { mode: Mode }) {
     setSendError("");
     setPending(null);
     setLeadNote("");
+    setMenuFor(null);
+    setConfirmDelete(null);
     if (selectedId) void loadDetail(selectedId);
   }, [selectedId, loadDetail]);
 
@@ -346,7 +393,13 @@ export default function WhatsAppInbox({ mode }: { mode: Mode }) {
     }
   }, 8000);
 
-  useEffect(() => { bottomRef.current?.scrollIntoView({ block: "end" }); }, [detail?.messages.length]);
+  // Down to the newest message when one arrives (not when one is deleted higher up).
+  const shownCount = useRef(0);
+  useEffect(() => {
+    const n = detail?.messages.length ?? 0;
+    if (n >= shownCount.current) bottomRef.current?.scrollIntoView({ block: "end" });
+    shownCount.current = n;
+  }, [detail?.messages.length]);
 
   // Templates of the pôle of the conversation's adviser (the sender's for an unassigned one).
   const pole = detail ? (detail.conversation.owner ? detail.conversation.ownerPole : meta?.me?.pole ?? null) : null;
@@ -431,6 +484,27 @@ export default function WhatsAppInbox({ mode }: { mode: Mode }) {
       setDetailError(errorMessage(err, "Nouvel essai impossible."));
     } finally {
       void loadDetail(selectedId);
+    }
+  }
+
+  async function deleteMessage(messageId: string) {
+    if (!selectedId) return;
+    const convId = selectedId;
+    setDeleting(true);
+    try {
+      await fetchJson(`/api/whatsapp/conversations/${convId}/messages/${messageId}`, { method: "DELETE" });
+      deletedIds.current.add(messageId);
+      // Any poll still in flight is now stale: its answer is ignored (loadDetail's seq check).
+      detailSeq.current++;
+      setDetail((d) => (d && d.conversation.id === convId ? { ...d, messages: d.messages.filter((m) => m.id !== messageId) } : d));
+      setConfirmDelete(null);
+      void loadDetail(convId);
+      void loadList();
+    } catch (err) {
+      setDetailError(errorMessage(err, "Suppression impossible."));
+      setConfirmDelete(null);
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -602,7 +676,15 @@ export default function WhatsAppInbox({ mode }: { mode: Mode }) {
               <div className="flex-1 overflow-y-auto px-4 py-3 space-y-2 bg-slate-50 max-h-[55vh]">
                 {detail.messages.length === 0 && <p className="text-sm text-slate-500">Aucun message.</p>}
                 {detail.messages.map((m) => (
-                  <div key={m.id} className={`flex ${m.direction === "OUT" ? "justify-end" : "justify-start"}`}>
+                  <div key={m.id} className={`group flex items-start gap-1 ${m.direction === "OUT" ? "justify-end" : "justify-start"}`}>
+                    {detail.canDelete && m.direction === "OUT" && (
+                      <MessageMenu
+                        open={menuFor === m.id}
+                        onToggle={() => setMenuFor(menuFor === m.id ? null : m.id)}
+                        onDelete={() => { setMenuFor(null); setConfirmDelete(m.id); }}
+                        align="right"
+                      />
+                    )}
                     <div
                       className={`max-w-[75%] rounded-2xl px-3 py-2 text-sm shadow-soft whitespace-pre-wrap break-words ${
                         m.direction === "OUT" ? "bg-emerald-50 border border-emerald-100" : "bg-white border border-slate-200"
@@ -619,7 +701,36 @@ export default function WhatsAppInbox({ mode }: { mode: Mode }) {
                       {m.status === "failed" && (m.errorCode || m.errorTitle) && (
                         <p className="text-[11px] text-rose-600 mt-0.5" title={m.errorTitle ?? undefined}>{failureHint(m.errorCode, m.errorTitle)}</p>
                       )}
+                      {confirmDelete === m.id && (
+                        <div className="mt-2 rounded-lg border border-rose-200 bg-rose-50 px-2 py-1.5 text-xs text-rose-800 whitespace-normal">
+                          <p>
+                            Supprimer ce message{m.media ? " et son fichier" : ""} d&apos;AssurPilot ? Le client le garde sur son
+                            téléphone : WhatsApp ne permet pas de le lui retirer.
+                          </p>
+                          <div className="mt-1.5 flex gap-2 justify-end">
+                            <button type="button" className="btn btn-secondary text-xs py-0.5 px-2" disabled={deleting} onClick={() => setConfirmDelete(null)}>
+                              Annuler
+                            </button>
+                            <button
+                              type="button"
+                              className="rounded-md bg-rose-600 px-2 py-0.5 text-xs font-medium text-white hover:bg-rose-700 disabled:opacity-50"
+                              disabled={deleting}
+                              onClick={() => void deleteMessage(m.id)}
+                            >
+                              {deleting ? "Suppression…" : "Supprimer"}
+                            </button>
+                          </div>
+                        </div>
+                      )}
                     </div>
+                    {detail.canDelete && m.direction === "IN" && (
+                      <MessageMenu
+                        open={menuFor === m.id}
+                        onToggle={() => setMenuFor(menuFor === m.id ? null : m.id)}
+                        onDelete={() => { setMenuFor(null); setConfirmDelete(m.id); }}
+                        align="left"
+                      />
+                    )}
                   </div>
                 ))}
                 <div ref={bottomRef} />
