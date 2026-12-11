@@ -24,12 +24,15 @@ import { STATUS_LABEL } from "@/lib/whatsapp/rules";
 import WhatsAppTemplateFields, { emptyParams, templateReady, type TemplateInfo } from "@/components/ui/WhatsAppTemplateFields";
 import WhatsAppNewConversation from "@/components/ui/WhatsAppNewConversation";
 import { AZZUR_OUTCOME_LABEL } from "@/components/ui/WhatsAppAzzurCard";
-import { OPEN_EVENT, setOpenConversation } from "@/lib/whatsapp/notify";
+import { NEW_MESSAGES_EVENT, OPEN_EVENT, setOpenConversation } from "@/lib/whatsapp/notify";
 import { COMPOSER_LABEL, LEAD_LABEL, LEAD_STATUSES, templateAllowedFor, type ComposerState, type LeadStatus } from "@/lib/whatsapp/rules";
 import { ACCEPT, PendingFile, VoiceRecorder, preparePickedFile } from "@/components/ui/WhatsAppAttach";
 import { failureHint } from "@/lib/whatsapp/errors";
 
 type Mode = "conseiller" | "coach" | "admin";
+
+const DETAIL_POLL_MS = 10_000;
+const LIST_POLL_MS = 20_000;
 
 /** A request that hangs is given up after this, so the next refresh can run. */
 const REQUEST_TIMEOUT_MS = 20_000;
@@ -399,16 +402,29 @@ export default function WhatsAppInbox({ mode }: { mode: Mode }) {
   // No push channel on serverless: a short poll, paused while the tab is hidden.
   // A round is skipped while the previous one is still running (slow network), so
   // requests never pile up.
-  const polling = useRef(false);
-  usePolling(async () => {
-    if (polling.current) return;
-    polling.current = true;
-    try {
-      await Promise.all([loadList(), selectedId ? loadDetail(selectedId) : Promise.resolve()]);
-    } finally {
-      polling.current = false;
-    }
-  }, 8000);
+  // The open conversation is refreshed every 10 s and the list every 20 s; a new client
+  // message seen by the alerts (WhatsAppNotifier) refreshes both at once. A round is
+  // skipped while the previous one is still running, so requests never pile up.
+  const pollingDetail = useRef(false);
+  const pollingList = useRef(false);
+  const refreshDetail = useCallback(async () => {
+    const id = selectedRef.current;
+    if (!id || pollingDetail.current) return;
+    pollingDetail.current = true;
+    try { await loadDetail(id); } finally { pollingDetail.current = false; }
+  }, [loadDetail]);
+  const refreshList = useCallback(async () => {
+    if (pollingList.current) return;
+    pollingList.current = true;
+    try { await loadList(); } finally { pollingList.current = false; }
+  }, [loadList]);
+  usePolling(refreshDetail, DETAIL_POLL_MS);
+  usePolling(refreshList, LIST_POLL_MS);
+  useEffect(() => {
+    const onNew = () => { void refreshList(); void refreshDetail(); };
+    window.addEventListener(NEW_MESSAGES_EVENT, onNew);
+    return () => window.removeEventListener(NEW_MESSAGES_EVENT, onNew);
+  }, [refreshList, refreshDetail]);
 
   // Down to the newest message when one arrives (not when one is deleted higher up).
   const shownCount = useRef(0);

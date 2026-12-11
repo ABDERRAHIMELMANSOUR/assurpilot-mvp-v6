@@ -12,6 +12,8 @@ const SOUND_KEY = "assurpilot:whatsapp:sound";
 const SEEN_KEY = "assurpilot:whatsapp:notified";
 const SOUND_EVENT = "assurpilot:whatsapp:sound";
 export const OPEN_EVENT = "assurpilot:whatsapp:open";
+/** Fired by the alerts when new client messages arrived: the chat panel refreshes at once. */
+export const NEW_MESSAGES_EVENT = "assurpilot:whatsapp:new-messages";
 
 export function soundEnabled(): boolean {
   try {
