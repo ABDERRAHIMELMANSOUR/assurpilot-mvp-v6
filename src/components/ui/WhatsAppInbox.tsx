@@ -187,8 +187,9 @@ function MessageMenu({ open, onToggle, onDelete, align }: { open: boolean; onTog
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={onToggle}
-        className={`rounded-full px-1.5 leading-none text-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200 focus:opacity-100 ${
-          open ? "opacity-100" : "opacity-0 group-hover:opacity-100"
+        title="Actions sur le message"
+        className={`rounded-full px-1.5 leading-none text-lg hover:text-slate-700 hover:bg-slate-200 ${
+          open ? "text-slate-700 bg-slate-200" : "text-slate-400"
         }`}
       >
         ⋯
