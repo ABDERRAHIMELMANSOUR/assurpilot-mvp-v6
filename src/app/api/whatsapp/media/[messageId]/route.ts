@@ -21,11 +21,12 @@ export async function GET(req: NextRequest, { params }: { params: { messageId: s
     const msg = await withWhatsAppTables(() =>
       prisma.waMessage.findUnique({
         where: { id: params.messageId },
-        select: { id: true, conversationId: true, mediaId: true, mediaMime: true, mediaFilename: true },
+        select: { id: true, conversationId: true, mediaId: true, mediaMime: true, mediaFilename: true, deletedAt: true },
       })
     );
     // A received file has Meta's media id; a sent one is stored with its message (and has a MIME type).
-    if (!msg || (!msg.mediaId && !msg.mediaMime)) throw notFound("Fichier introuvable");
+    // A message deleted from the CRM has no file any more (src/lib/whatsapp/deleteMessage.ts).
+    if (!msg || msg.deletedAt || (!msg.mediaId && !msg.mediaMime)) throw notFound("Fichier introuvable");
     await loadVisibleConversation(user, msg.conversationId); // 404 outside the viewer's scope
 
     const media = await withWhatsAppTables(() => ensureMedia(msg.id));
