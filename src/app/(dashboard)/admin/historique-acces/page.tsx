@@ -97,10 +97,10 @@ export default function HistoriqueAccesPage() {
   const granted = users.filter((u) => u.scope).length;
 
   return (
-    <div className="p-6 max-w-6xl mx-auto space-y-6">
+    <div className="p-4 sm:p-6 lg:p-8 max-w-6xl mx-auto space-y-6">
       <div>
-        <h1 className="text-xl font-semibold text-slate-900">Accès à l&apos;historique des appels</h1>
-        <p className="text-sm text-slate-500 mt-0.5">
+        <h1 className="page-title">Accès à l&apos;historique des appels</h1>
+        <p className="page-subtitle">
           Les comptes choisis ici voient tous les mois d&apos;appels de leur périmètre (page « Historique des appels »),
           en lecture seule, avec export CSV. Chaque consultation et chaque export sont journalisés.
           Les administrateurs y ont toujours accès.

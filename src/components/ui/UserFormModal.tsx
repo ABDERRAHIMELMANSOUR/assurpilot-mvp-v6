@@ -171,8 +171,8 @@ export default function UserFormModal({
   const title     = mode === "create" ? `Nouveau ${roleLabel}` : `Modifier le ${roleLabel}`;
 
   return (
-    <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4" onClick={onClose}>
-      <div className="bg-white rounded-2xl shadow-xl w-full max-w-md" onClick={(e) => e.stopPropagation()}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/30 animate-fade-rise" onClick={onClose}>
+      <div className="bg-white rounded-xl2 shadow-overlay w-full max-w-md" onClick={(e) => e.stopPropagation()}>
         <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
           <h2 className="text-base font-semibold text-slate-900">{title}</h2>
           <button onClick={onClose} className="text-slate-400 hover:text-slate-600">

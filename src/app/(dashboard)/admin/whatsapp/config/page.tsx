@@ -71,10 +71,10 @@ export default function WhatsAppConfigPage() {
   }
 
   return (
-    <div className="p-6 max-w-5xl mx-auto space-y-5">
+    <div className="p-4 sm:p-6 lg:p-8 max-w-5xl mx-auto space-y-5">
       <div>
-        <h1 className="text-xl font-semibold text-slate-900">Configuration WhatsApp</h1>
-        <p className="text-sm text-slate-500 mt-0.5">
+        <h1 className="page-title">Configuration WhatsApp</h1>
+        <p className="page-subtitle">
           WhatsApp Cloud API · numéro d&apos;envoi, webhook Meta et variables d&apos;environnement.
         </p>
       </div>

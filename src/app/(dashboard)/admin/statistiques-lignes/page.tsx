@@ -124,10 +124,10 @@ export default function StatistiquesLignesPage() {
   const net = view === "net";
 
   return (
-    <div className="p-6 max-w-6xl mx-auto">
+    <div className="p-4 sm:p-6 lg:p-8 max-w-6xl mx-auto">
       <div className="mb-5">
-        <h1 className="text-xl font-semibold text-slate-900">Statistiques des lignes</h1>
-        <p className="text-sm text-slate-500 mt-0.5">
+        <h1 className="page-title">Statistiques des lignes</h1>
+        <p className="page-subtitle">
           Appels répondus, par ligne standard d&apos;arrivée et par entité du conseiller qui a décroché.
         </p>
       </div>
@@ -135,7 +135,7 @@ export default function StatistiquesLignesPage() {
       {/* Filters */}
       <div className="card p-4 mb-5 flex flex-wrap items-end gap-x-5 gap-y-3">
         <div>
-          <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-1">Période</p>
+          <p className="text-xs font-medium text-slate-500 mb-1">Période</p>
           <div className="flex gap-1 bg-slate-100 rounded-lg p-0.5">
             {PERIODS.map((p) => (
               <button
@@ -161,7 +161,7 @@ export default function StatistiquesLignesPage() {
         </div>
 
         <label className="text-xs text-slate-500">
-          <span className="block text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-1">Ligne source</span>
+          <span className="block text-xs font-medium text-slate-500 mb-1">Ligne source</span>
           <select value={ligne} onChange={(e) => setLigne(e.target.value as Entity)} className={SELECT}>
             <option value="">Toutes (ALM + CPA)</option>
             <option value="ALM">Standard ALM</option>
@@ -170,7 +170,7 @@ export default function StatistiquesLignesPage() {
         </label>
 
         <label className="text-xs text-slate-500">
-          <span className="block text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-1">Équipe conseiller</span>
+          <span className="block text-xs font-medium text-slate-500 mb-1">Équipe conseiller</span>
           <select value={equipe} onChange={(e) => setEquipe(e.target.value as Entity)} className={SELECT}>
             <option value="">Toutes (ALM + CPA)</option>
             <option value="ALM">Conseillers ALM</option>
@@ -179,7 +179,7 @@ export default function StatistiquesLignesPage() {
         </label>
 
         <label className="text-xs text-slate-500">
-          <span className="block text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-1">Branche / Produit</span>
+          <span className="block text-xs font-medium text-slate-500 mb-1">Branche / Produit</span>
           <select value={produit} onChange={(e) => setProduit(e.target.value as Produit)} className={SELECT}>
             <option value="">Tous</option>
             <option value="sante">Santé</option>
@@ -188,7 +188,7 @@ export default function StatistiquesLignesPage() {
         </label>
 
         <div>
-          <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-1">Comptage</p>
+          <p className="text-xs font-medium text-slate-500 mb-1">Comptage</p>
           <div className="flex gap-1 bg-slate-100 rounded-lg p-0.5" role="group" aria-label="Comptage">
             <button
               onClick={() => setView("gross")}
@@ -260,15 +260,15 @@ export default function StatistiquesLignesPage() {
         <div className="card p-4 mb-5">
           <div className="flex flex-wrap gap-x-8 gap-y-3 items-end">
             <div>
-              <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Appels répondus</p>
+              <p className="text-xs font-medium text-slate-500">Appels répondus</p>
               <p className="text-2xl font-bold text-slate-900">{report.totals.gross}</p>
             </div>
             <div>
-              <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Appelants uniques</p>
+              <p className="text-xs font-medium text-slate-500">Appelants uniques</p>
               <p className="text-2xl font-bold text-slate-900">{report.totals.unique}</p>
             </div>
             <div>
-              <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Total doublons</p>
+              <p className="text-xs font-medium text-slate-500">Total doublons</p>
               <p className="text-2xl font-bold text-amber-600">{report.totals.doublons}</p>
             </div>
             <p className="text-xs text-slate-500 max-w-md">

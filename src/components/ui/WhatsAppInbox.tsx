@@ -29,6 +29,7 @@ import { COMPOSER_LABEL, LEAD_LABEL, LEAD_STATUSES, templateAllowedFor, type Com
 import { ACCEPT, PendingFile, VoiceRecorder, preparePickedFile } from "@/components/ui/WhatsAppAttach";
 import { failureHint } from "@/lib/whatsapp/errors";
 import { WELCOME_LABEL, isActiveWelcome, type WelcomeState } from "@/lib/whatsapp/welcomeRules";
+import UiIcon from "@/components/ui/UiIcon";
 
 type Mode = "conseiller" | "coach" | "admin";
 
@@ -172,7 +173,7 @@ function MediaBody({ m }: { m: Message }) {
   }
   return (
     <a href={url} className="inline-flex items-center gap-1 text-sm text-brand-700 underline break-all">
-      📎 {filename || "Document"}
+      <UiIcon name="paperclip" /> {filename || "Document"}
     </a>
   );
 }
@@ -217,7 +218,7 @@ function MessageMenu({ open, onToggle, onDelete, align }: { open: boolean; onTog
             className={`absolute z-20 mt-1 w-36 rounded-lg border border-slate-200 bg-white py-1 shadow-lg ${align === "right" ? "right-0" : "left-0"}`}
           >
             <button type="button" role="menuitem" onClick={onDelete} className="w-full px-3 py-1.5 text-left text-sm text-rose-700 hover:bg-rose-50">
-              🗑 Supprimer
+              <span className="inline-flex items-center gap-1.5"><UiIcon name="trash" />Supprimer</span>
             </button>
           </div>
         </>
@@ -565,11 +566,11 @@ export default function WhatsAppInbox({ mode }: { mode: Mode }) {
   const title = mode === "conseiller" ? "Mes conversations WhatsApp" : mode === "coach" ? "WhatsApp de l'équipe" : "Toutes les conversations WhatsApp";
 
   return (
-    <div className="p-6 max-w-7xl mx-auto">
+    <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto">
       <div className="mb-4 flex items-start justify-between flex-wrap gap-3">
         <div>
-          <h1 className="text-xl font-semibold text-slate-900">{title}</h1>
-          <p className="text-sm text-slate-500 mt-0.5">
+          <h1 className="page-title">{title}</h1>
+          <p className="page-subtitle">
             {rows.length} conversation{rows.length > 1 ? "s" : ""}
           </p>
         </div>
@@ -661,7 +662,7 @@ export default function WhatsAppInbox({ mode }: { mode: Mode }) {
                 )}
                 {c.callbackSlot && (
                   <span className="text-[10px] px-1.5 rounded-full border border-amber-200 text-amber-800 bg-amber-50 truncate max-w-[10rem]" title={`Rendez-vous téléphonique demandé : ${c.callbackSlot}`}>
-                    📞 {c.callbackSlot}
+                    <UiIcon name="phone" className="w-3 h-3" /> {c.callbackSlot}
                   </span>
                 )}
                 {!c.callbackSlot && isActiveWelcome(c.welcomeState) && (
@@ -707,7 +708,7 @@ export default function WhatsAppInbox({ mode }: { mode: Mode }) {
                   )}
                   {detail.welcome?.callbackSlot && (
                     <p className="text-xs mt-1 rounded-lg border border-amber-200 bg-amber-50 text-amber-900 px-2 py-1">
-                      📞 Rendez-vous téléphonique demandé : <b>« {detail.welcome.callbackSlot} »</b>
+                      <UiIcon name="phone" className="w-3.5 h-3.5" /> Rendez-vous téléphonique demandé : <b>« {detail.welcome.callbackSlot} »</b>
                       {detail.welcome.callbackSlotAt ? ` (le ${formatTime(detail.welcome.callbackSlotAt)})` : ""}
                     </p>
                   )}
@@ -846,7 +847,7 @@ export default function WhatsAppInbox({ mode }: { mode: Mode }) {
                             disabled={sending}
                             onClick={() => fileInputRef.current?.click()}
                           >
-                            📎
+                            <UiIcon name="paperclip" />
                           </button>
                           <textarea
                             className="input flex-1 min-h-[44px]"

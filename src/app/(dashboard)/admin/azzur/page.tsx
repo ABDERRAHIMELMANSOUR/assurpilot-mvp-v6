@@ -140,9 +140,9 @@ export default function AzzurPage() {
   }
 
   return (
-    <div className="p-6 max-w-5xl mx-auto">
-      <h1 className="text-xl font-semibold text-slate-900">Intégration AZZUR</h1>
-      <p className="text-sm text-slate-500 mt-0.5 mb-5">État de l&apos;envoi des appels vers le CRM et test sur les appels du jour.</p>
+    <div className="p-4 sm:p-6 lg:p-8 max-w-5xl mx-auto">
+      <h1 className="page-title">Intégration AZZUR</h1>
+      <p className="page-subtitle mb-5">État de l&apos;envoi des appels vers le CRM et test sur les appels du jour.</p>
 
       {error && <div className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</div>}
 

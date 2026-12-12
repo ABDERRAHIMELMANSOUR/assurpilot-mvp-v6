@@ -134,13 +134,13 @@ export default function ImportAppelsPage() {
   const validExt = ext === "xlsx" || ext === "csv" || ext === "xls";
 
   return (
-    <div className="p-6 max-w-5xl mx-auto">
+    <div className="p-4 sm:p-6 lg:p-8 max-w-5xl mx-auto">
       {/* Header */}
       <div className="mb-6 flex items-center gap-3">
         <Link href="/admin/appels" className="btn btn-secondary text-xs py-1 px-2.5">← Retour</Link>
         <div>
-          <h1 className="text-xl font-semibold text-slate-900">Import d'appels</h1>
-          <p className="text-sm text-slate-500 mt-0.5">
+          <h1 className="page-title">Import d'appels</h1>
+          <p className="page-subtitle">
             Importez un fichier Excel ou CSV exporté depuis Keyyo ou votre opérateur VoIP
           </p>
         </div>
@@ -188,7 +188,7 @@ export default function ImportAppelsPage() {
               </div>
               {result.errors.length > 0 && (
                 <div>
-                  <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">
+                  <p className="text-sm font-semibold text-ink mb-2">
                     Lignes invalides ({result.errors.length})
                   </p>
                   <div className="bg-rose-50 rounded-lg p-3 space-y-1 max-h-40 overflow-y-auto">
@@ -256,7 +256,7 @@ export default function ImportAppelsPage() {
 
           {/* Column mapping reference */}
           <div className="card p-4 mb-5">
-            <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-3">
+            <p className="text-sm font-semibold text-ink mb-3">
               Correspondance des colonnes
             </p>
             <div className="grid grid-cols-2 gap-2">
@@ -584,7 +584,7 @@ function ReconciliationPanel({ r }: { r: Reconciliation }) {
 
       <div className="grid md:grid-cols-2 gap-4">
         <div>
-          <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-1">Par équipe du conseiller (= « Vue globale »)</p>
+          <p className="text-xs font-medium text-slate-500 mb-1">Par équipe du conseiller (= « Vue globale »)</p>
           <table className="w-full text-xs">
             <thead><tr className="text-slate-400"><th className="text-left font-medium">Équipe</th><th className="text-right font-medium">Appels</th><th className="text-right font-medium">Déjà là</th><th className="text-right font-medium">Nouveaux</th></tr></thead>
             <tbody>{r.byTeam.map((t) => (
@@ -596,7 +596,7 @@ function ReconciliationPanel({ r }: { r: Reconciliation }) {
           </table>
         </div>
         <div>
-          <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-1">Par ligne standard d&apos;arrivée (= Keyyo)</p>
+          <p className="text-xs font-medium text-slate-500 mb-1">Par ligne standard d&apos;arrivée (= Keyyo)</p>
           <table className="w-full text-xs">
             <tbody>{r.byLine.map((l) => (
               <tr key={l.label}><td>{l.label}</td><td className="text-right font-semibold">{l.count}</td></tr>

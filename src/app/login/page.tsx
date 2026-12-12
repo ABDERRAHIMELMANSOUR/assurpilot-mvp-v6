@@ -66,7 +66,7 @@ export default function LoginPage() {
         widgetId.current = ts.render(widgetEl.current, {
           sitekey: siteKey,
           language: "fr",
-          theme: "dark",
+          theme: "light",
           callback: (token: string) => { setCaptcha(token); setCaptchaError(false); },
           "expired-callback": () => setCaptcha(""),
           "error-callback": () => { setCaptcha(""); setCaptchaError(true); },
@@ -150,52 +150,43 @@ export default function LoginPage() {
   const waitingCaptcha = !needOtp && (siteKey === undefined || (!!siteKey && !captcha));
 
   return (
-    <div className="relative min-h-screen flex items-center justify-center p-4 overflow-hidden
-                    bg-gradient-to-br from-navy-950 via-navy-900 to-navy-800">
-      {/* Ambient cyan glow behind the card */}
-      <div aria-hidden className="pointer-events-none absolute -top-40 -left-32 w-[28rem] h-[28rem] rounded-full bg-brand-500/20 blur-3xl" />
-      <div aria-hidden className="pointer-events-none absolute -bottom-40 -right-24 w-[24rem] h-[24rem] rounded-full bg-indigo-500/20 blur-3xl" />
+    <div className="relative min-h-screen flex items-center justify-center p-4 bg-[var(--app-bg)]">
 
       <div className="relative w-full max-w-sm animate-fade-rise">
         <div className="text-center mb-8">
           <div className="inline-flex items-center gap-2 mb-2">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-brand-400 to-brand-600 shadow-glow flex items-center justify-center">
-              <svg className="w-5 h-5 text-navy-950" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <div className="w-8 h-8 rounded-lg bg-brand-500 flex items-center justify-center">
+              <svg className="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" />
               </svg>
             </div>
-            <span className="text-xl font-semibold text-white tracking-tight">AssurPilot</span>
+            <span className="text-xl font-semibold text-ink tracking-[-0.01em]">AssurPilot</span>
           </div>
-          <p className="text-sm text-slate-400">Gestion des appels entrants</p>
+          <p className="text-sm text-slate-500">Gestion des appels entrants</p>
         </div>
 
-        <div className="rounded-2xl border border-white/10 bg-white/[0.07] backdrop-blur-xl p-6
-                        shadow-[0_20px_60px_-20px_rgb(0_0_0_/_0.6)]">
-          <h1 className="text-lg font-semibold text-white mb-1">Connexion</h1>
-          <p className="text-sm text-slate-400 mb-6">Accédez à votre espace de travail</p>
+        <div className="card p-7">
+          <h1 className="text-lg font-semibold text-ink mb-1">Connexion</h1>
+          <p className="text-sm text-slate-500 mb-6">Accédez à votre espace de travail</p>
           <form onSubmit={handleSubmit} className="space-y-4">
             {!needOtp && (<>
             <div>
-              <label className="block text-sm font-medium text-slate-300 mb-1.5">Adresse email</label>
+              <label className="label">Adresse email</label>
               <input type="email" value={email} onChange={(e) => setEmail(e.target.value)}
                 placeholder="votre@email.fr" required
-                className="w-full px-3.5 py-2.5 rounded-xl text-sm text-white placeholder:text-slate-500
-                           bg-white/5 border border-white/10
-                           focus:outline-none focus:ring-2 focus:ring-brand-400 focus:border-transparent transition" />
+                className="input h-10" />
             </div>
             <div>
-              <label className="block text-sm font-medium text-slate-300 mb-1.5">Mot de passe</label>
+              <label className="label">Mot de passe</label>
               <input type="password" value={password} onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••" required
-                className="w-full px-3.5 py-2.5 rounded-xl text-sm text-white placeholder:text-slate-500
-                           bg-white/5 border border-white/10
-                           focus:outline-none focus:ring-2 focus:ring-brand-400 focus:border-transparent transition" />
+                className="input h-10" />
             </div>
             {siteKey && (
               <div>
                 <div ref={widgetEl} className="min-h-[65px] flex justify-center" />
                 {captchaError && (
-                  <p className="text-xs text-rose-300 mt-1">
+                  <p className="text-xs text-rose-700 mt-1">
                     La vérification Cloudflare n&apos;a pas pu se charger. Rechargez la page ou désactivez un bloqueur de publicité.
                   </p>
                 )}
@@ -204,33 +195,27 @@ export default function LoginPage() {
             </>)}
             {needOtp && (
               <div>
-                <p className="text-sm text-slate-300 mb-3">
+                <p className="text-sm text-slate-600 mb-3">
                   Double authentification : saisissez le code à 6 chiffres affiché par votre application
                   d&apos;authentification (Google Authenticator, Microsoft Authenticator…).
                 </p>
-                <label className="block text-sm font-medium text-slate-300 mb-1.5">Code de vérification</label>
+                <label className="label">Code de vérification</label>
                 <input type="text" inputMode="numeric" autoComplete="one-time-code" autoFocus
                   pattern="[0-9 ]{6,7}" maxLength={7} value={otp}
                   onChange={(e) => setOtp(e.target.value.replace(/[^0-9 ]/g, ""))}
                   placeholder="123 456" required
-                  className="w-full px-3.5 py-2.5 rounded-xl text-lg tracking-[0.4em] text-center text-white placeholder:text-slate-500
-                             bg-white/5 border border-white/10
-                             focus:outline-none focus:ring-2 focus:ring-brand-400 focus:border-transparent transition" />
+                  className="input h-12 text-lg tracking-[0.4em] text-center" />
                 <button type="button" onClick={backToPassword}
-                  className="mt-2 text-xs text-slate-400 hover:text-slate-200 underline">
+                  className="mt-2 text-xs text-slate-500 hover:text-ink underline">
                   Revenir à l&apos;email et au mot de passe
                 </button>
               </div>
             )}
             {error && (
-              <div className="rounded-xl border border-rose-400/30 bg-rose-500/10 px-3 py-2 text-sm text-rose-200">{error}</div>
+              <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</div>
             )}
             <button type="submit" disabled={loading || waitingCaptcha}
-              className="w-full inline-flex items-center justify-center rounded-xl py-2.5 text-sm font-semibold
-                         text-navy-950 bg-gradient-to-r from-brand-400 to-brand-600 shadow-glow
-                         transition-all duration-150 hover:scale-[1.02] hover:brightness-105
-                         focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-300 focus-visible:ring-offset-2 focus-visible:ring-offset-navy-900
-                         disabled:opacity-60 disabled:pointer-events-none">
+              className="btn btn-primary btn-lg w-full">
               {loading ? "Connexion..." : needOtp ? "Valider le code" : "Se connecter"}
             </button>
           </form>

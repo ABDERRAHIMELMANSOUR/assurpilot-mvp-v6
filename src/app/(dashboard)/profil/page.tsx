@@ -95,7 +95,7 @@ export default function ProfilPage() {
 
   if (loading) {
     return (
-      <div className="p-6 max-w-xl mx-auto">
+      <div className="p-4 sm:p-6 lg:p-8 max-w-xl mx-auto">
         <div className="h-8 bg-slate-100 rounded w-48 mb-6 animate-pulse" />
         <div className="card p-6 space-y-4 animate-pulse">
           {[...Array(4)].map((_, i) => <div key={i} className="h-10 bg-slate-100 rounded-lg" />)}
@@ -105,11 +105,11 @@ export default function ProfilPage() {
   }
 
   return (
-    <div className="p-6 max-w-xl mx-auto">
+    <div className="p-4 sm:p-6 lg:p-8 max-w-xl mx-auto">
       {/* Header */}
       <div className="mb-6">
-        <h1 className="text-xl font-semibold text-slate-900">Mon profil</h1>
-        <p className="text-sm text-slate-500 mt-0.5">
+        <h1 className="page-title">Mon profil</h1>
+        <p className="page-subtitle">
           Gérez vos informations personnelles et vos paramètres de connexion
         </p>
       </div>
@@ -238,7 +238,7 @@ export default function ProfilPage() {
         )}
         {success && (
           <div className="bg-green-50 border border-green-200 rounded-xl px-4 py-3 text-sm text-emerald-700">
-            ✅ {success}
+            {success}
           </div>
         )}
 

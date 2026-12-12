@@ -10,6 +10,7 @@ import {
   pendingSummary,
   type AdminAdviserRow,
 } from "@/lib/routingState";
+import UiIcon from "@/components/ui/UiIcon";
 
 /** How often the list is re-read. Short enough to feel live; cheap enough to leave open. */
 const POLL_MS = 5_000;
@@ -328,11 +329,11 @@ export default function DemandesRoutagePage() {
   const ageSeconds = lastSyncMs ? Math.max(0, Math.round((nowMs - lastSyncMs) / 1000)) : null;
 
   return (
-    <div className="p-6 max-w-7xl mx-auto">
-      <div className="mb-5 flex items-start justify-between flex-wrap gap-3">
+    <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto">
+      <div className="mb-6 flex items-start justify-between flex-wrap gap-4">
         <div>
-          <h1 className="text-xl font-semibold text-slate-900">Demandes de routage</h1>
-          <p className="text-sm text-slate-500 mt-0.5">
+          <h1 className="page-title">Demandes de routage</h1>
+          <p className="page-subtitle">
             Réglages d&apos;appels demandés par les coachs, et ce qui reste à faire sur le standard (Keyyo / PBX)
           </p>
         </div>
@@ -513,7 +514,7 @@ export default function DemandesRoutagePage() {
                         title={r.requested.isActiveForCalls ? "Forcer ce réglage (administrateur)" : "Activez d'abord les appels entrants"}
                         className={`btn text-xs py-1 px-2.5 min-w-[80px] justify-center disabled:opacity-40 disabled:cursor-not-allowed ${r.requested.isBoosted ? "btn-primary" : "btn-secondary"}`}
                       >
-                        ⚡ {r.requested.isBoosted ? "Actif" : "Inactif"}
+                        <UiIcon name="bolt" className="w-3.5 h-3.5" /> {r.requested.isBoosted ? "Actif" : "Inactif"}
                       </button>
                     </td>
 
@@ -523,7 +524,7 @@ export default function DemandesRoutagePage() {
                         <div className="flex flex-col gap-1 items-start">
                           {r.pending.activation === "ACTIVER" && <span className="badge badge-green" style={{ fontSize: "10px", padding: "2px 7px" }}>À activer sur le standard</span>}
                           {r.pending.activation === "COUPER"  && <span className="badge badge-red"   style={{ fontSize: "10px", padding: "2px 7px" }}>À couper sur le standard</span>}
-                          {r.pending.boost === "BOOSTER"      && <span className="badge badge-amber" style={{ fontSize: "10px", padding: "2px 7px" }}>⚡ À booster</span>}
+                          {r.pending.boost === "BOOSTER"      && <span className="badge badge-amber" style={{ fontSize: "10px", padding: "2px 7px" }}><UiIcon name="bolt" className="w-3 h-3" /> À booster</span>}
                           {r.pending.boost === "RETIRER"      && <span className="badge badge-gray"  style={{ fontSize: "10px", padding: "2px 7px" }}>Retirer le boost</span>}
                         </div>
                       ) : (
