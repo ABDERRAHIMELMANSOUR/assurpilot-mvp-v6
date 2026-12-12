@@ -97,13 +97,14 @@ export default function UserCallHistory({
 
   useEffect(() => { fetchCalls(); }, [fetchCalls]);
   // Calls notified by Keyyo appear by themselves.
-  // Every 2 s (a ringing Ringover call shows up almost at once); a refresh still running is not doubled.
+  // Every 15 s (was 2 s: one serverless call per second per open page, which got Vercel Hobby
+  // paused in Dec 2026; Ringover/Keyyo no longer create calls live). A refresh still running is not doubled.
   const polling = useRef(false);
   usePolling(async () => {
     if (polling.current) return;
     polling.current = true;
     try { await fetchCalls(true); } finally { polling.current = false; }
-  }, 2_000);
+  }, 15_000);
 
   // Ungrouped list, so one row is one call and these counts are exact.
   const answered = calls.filter((c) => !c.isMissed).length;
