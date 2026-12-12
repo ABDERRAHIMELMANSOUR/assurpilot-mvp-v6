@@ -80,7 +80,8 @@ async function withTables<T>(fn: () => Promise<T>): Promise<T> {
 // Journal
 
 export type TwoFactorAction =
-  | "ENABLE" | "RESET" | "DISABLE" | "UNLOCK" | "CONFIRM" | "LOGIN_FAIL" | "LOCKED";
+  | "ENABLE" | "RESET" | "DISABLE" | "UNLOCK" | "CONFIRM" | "LOGIN_FAIL" | "LOCKED"
+  | "TEAM_CODE_FAIL" | "TEAM_CODE_LOCKED" | "TEAM_CODE_UNLOCK";
 
 async function fullName(userId: string | null | undefined): Promise<string> {
   if (!userId) return "";
@@ -89,7 +90,7 @@ async function fullName(userId: string | null | undefined): Promise<string> {
 }
 
 /** Appends one journal line. Never throws: a journal failure must not block a sign-in. */
-async function logTwoFactor(action: TwoFactorAction, userId: string, actorId: string | null, ip = ""): Promise<void> {
+export async function logTwoFactor(action: TwoFactorAction, userId: string, actorId: string | null, ip = ""): Promise<void> {
   try {
     const [userName, actorName] = await Promise.all([fullName(userId), fullName(actorId)]);
     await withTables(() =>

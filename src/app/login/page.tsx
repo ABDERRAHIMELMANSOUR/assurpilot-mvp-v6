@@ -33,8 +33,11 @@ export default function LoginPage() {
   const [email,    setEmail]    = useState("");
   const [password, setPassword] = useState("");
   const [otp,      setOtp]      = useState("");
-  // Second step, shown once the server says this account needs an authenticator code.
-  const [needOtp,  setNeedOtp]  = useState(false);
+  // Second step, shown once the server says this account needs a code: the
+  // authenticator code (responsables) or the team code of the day (conseillers).
+  const [step,     setStep]     = useState<"password" | "otp" | "team">("password");
+  const needOtp = step !== "password";
+  const setNeedOtp = (on: boolean) => setStep(on ? "otp" : "password");
   const [error,    setError]    = useState("");
   const [loading,  setLoading]  = useState(false);
   const router = useRouter();
@@ -96,7 +99,8 @@ export default function LoginPage() {
     setLoading(true); setError("");
     const res = await signIn("credentials", {
       email, password,
-      otp: needOtp ? otp.replace(/\s/g, "") : "",
+      otp: step === "otp" ? otp.replace(/\s/g, "") : "",
+      teamCode: step === "team" ? otp.replace(/\s/g, "") : "",
       captcha: needOtp ? "" : captcha,
       ticket: needOtp ? ticket : "",
       redirect: false,
@@ -133,6 +137,26 @@ export default function LoginPage() {
         case "TOTP_LOCKED":
           setNeedOtp(true); setOtp("");
           setError("Trop de codes incorrects : la connexion est bloquée 15 minutes. Contactez l'administrateur si besoin.");
+          break;
+        // Conseillers: the team code of the day (src/lib/teamCode.ts).
+        case "TEAM_CODE_REQUIRED":
+          setStep("team");
+          break;
+        case "TEAM_CODE_INVALID":
+          setStep("team"); setOtp("");
+          setError("Code d'équipe incorrect. Demandez le code du jour à votre responsable.");
+          break;
+        case "TEAM_CODE_LOCKED":
+          setStep("team"); setOtp("");
+          setError("Trop de codes incorrects : la connexion est bloquée 15 minutes. Contactez votre responsable.");
+          break;
+        case "TEAM_CODE_CLOSED":
+          if (needOtp) backToPassword(); else resetCaptcha();
+          setError("Connexion des conseillers possible uniquement de 08:00 à 18:00 (heure de Paris).");
+          break;
+        case "TEAM_CODE_NO_TEAM":
+          if (needOtp) backToPassword(); else resetCaptcha();
+          setError("Votre compte n'est rattaché à aucun responsable actif. Contactez l'administrateur.");
           break;
         default:
           resetCaptcha();
@@ -202,7 +226,27 @@ export default function LoginPage() {
               </div>
             )}
             </>)}
-            {needOtp && (
+            {step === "team" && (
+              <div>
+                <p className="text-sm text-slate-300 mb-3">
+                  Saisissez le code d&apos;équipe du jour (6 chiffres), affiché sur le tableau de bord de votre
+                  responsable. Valable de 08:00 à 18:00, heure de Paris.
+                </p>
+                <label className="block text-sm font-medium text-slate-300 mb-1.5">Code d&apos;équipe</label>
+                <input type="text" inputMode="numeric" autoComplete="off" autoFocus
+                  pattern="[0-9 ]{6,7}" maxLength={7} value={otp}
+                  onChange={(e) => setOtp(e.target.value.replace(/[^0-9 ]/g, ""))}
+                  placeholder="123 456" required
+                  className="w-full px-3.5 py-2.5 rounded-xl text-lg tracking-[0.4em] text-center text-white placeholder:text-slate-500
+                             bg-white/5 border border-white/10
+                             focus:outline-none focus:ring-2 focus:ring-brand-400 focus:border-transparent transition" />
+                <button type="button" onClick={backToPassword}
+                  className="mt-2 text-xs text-slate-400 hover:text-slate-200 underline">
+                  Revenir à l&apos;email et au mot de passe
+                </button>
+              </div>
+            )}
+            {step === "otp" && (
               <div>
                 <p className="text-sm text-slate-300 mb-3">
                   Double authentification : saisissez le code à 6 chiffres affiché par votre application

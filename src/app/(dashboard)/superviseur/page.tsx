@@ -7,6 +7,7 @@ import { errorMessage, fetchJson } from "@/lib/fetchJson";
 import { usePolling } from "@/lib/usePolling";
 import { formatTaux, tauxGlobal } from "@/lib/rates";
 import Link from "next/link";
+import TeamCodeCard from "@/components/ui/TeamCodeCard";
 
 const EMPTY: DateFilterState = { period: "month", dateFrom: "", dateTo: "" };
 
@@ -87,6 +88,8 @@ export default function CoachDashboardPage() {
         </div>
         <DateFilter value={filter} onChange={setFilter} allowAll={false} />
       </div>
+
+      <TeamCodeCard />
 
       {error && (
         <div className="mb-4 bg-rose-50 border border-rose-200 rounded-xl px-4 py-2.5 text-sm text-rose-700">
