@@ -223,20 +223,18 @@ export default function LoginPage() {
             </>)}
             {step === "team" && (
               <div>
-                <p className="text-sm text-slate-300 mb-3">
+                <p className="text-sm text-slate-600 mb-3">
                   Saisissez le code d&apos;équipe du jour (6 chiffres), affiché sur le tableau de bord de votre
                   responsable. Valable du lundi au samedi, de 09:00 à 18:00 (heure du Maroc).
                 </p>
-                <label className="block text-sm font-medium text-slate-300 mb-1.5">Code d&apos;équipe</label>
+                <label className="label">Code d&apos;équipe</label>
                 <input type="text" inputMode="numeric" autoComplete="off" autoFocus
                   pattern="[0-9 ]{6,7}" maxLength={7} value={otp}
                   onChange={(e) => setOtp(e.target.value.replace(/[^0-9 ]/g, ""))}
                   placeholder="123 456" required
-                  className="w-full px-3.5 py-2.5 rounded-xl text-lg tracking-[0.4em] text-center text-white placeholder:text-slate-500
-                             bg-white/5 border border-white/10
-                             focus:outline-none focus:ring-2 focus:ring-brand-400 focus:border-transparent transition" />
+                  className="input h-12 text-lg tracking-[0.4em] text-center" />
                 <button type="button" onClick={backToPassword}
-                  className="mt-2 text-xs text-slate-400 hover:text-slate-200 underline">
+                  className="mt-2 text-xs text-slate-500 hover:text-ink underline">
                   Revenir à l&apos;email et au mot de passe
                 </button>
               </div>
