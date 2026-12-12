@@ -101,6 +101,9 @@ export async function GET(req: NextRequest) {
         composerState: state,
         fromAd: isFromAd(c),
         leadStatus: c.leadStatus,
+        // Phone appointment the client asked through the automatic welcome, as they wrote it.
+        callbackSlot: c.callbackSlot,
+        welcomeState: c.welcomeState,
         };
       }),
     });

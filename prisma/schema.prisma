@@ -327,6 +327,15 @@ model WaConversation {
   leadStatus               String?
   leadQualifiedAt          DateTime?
   leadQualifiedById        String?
+  // Automatic welcome of a client who opened the conversation (src/lib/whatsapp/welcome.ts):
+  // its state (WAITING_OWNER | ASKED | ASKED_SLOT | MESSAGES | CALLBACK | MANUAL | EXPIRED |
+  // FAILED | SKIPPED; null: never evaluated), when its last step happened, and why it stopped.
+  welcomeState             String?
+  welcomeAt                DateTime?
+  welcomeDetail            String?
+  // Phone appointment asked by the client through the welcome: the slot as they wrote it.
+  callbackSlot             String?
+  callbackSlotAt           DateTime?
 
   owner    User?       @relation("WaConversationOwner", fields: [ownerUserId], references: [id], onDelete: SetNull)
   messages WaMessage[]
@@ -369,6 +378,8 @@ model WaMessage {
   // again, file removed from wa_media). Meta cannot unsend a delivered message.
   deletedAt        DateTime?
   deletedById      String?
+  // Sent by the automatic welcome (greeting | ask_slot | confirm), on behalf of the adviser.
+  autoStep         String?
 
   conversation WaConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
 
