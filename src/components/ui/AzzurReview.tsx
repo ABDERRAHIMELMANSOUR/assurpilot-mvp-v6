@@ -125,7 +125,7 @@ export default function AzzurReview({ ready }: { ready: boolean }) {
 
       <div className="flex flex-wrap items-end gap-3 mb-3">
         <label className="text-xs text-slate-500">
-          <span className="block text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-1">Appels à examiner</span>
+          <span className="block text-xs font-medium text-slate-500 mb-1">Appels à examiner</span>
           <select value={source} onChange={(e) => { setSource(e.target.value); setReview(null); setDone({}); }}
             className="px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs bg-white min-w-[280px]">
             {sources?.batches.map((b) => (
@@ -272,7 +272,7 @@ function Row({ c, review, open, onToggle, sendingThis, disabled, sentFlag, onSen
           <td colSpan={8} className="px-4 pb-4 bg-slate-50/40">
             <div className="grid md:grid-cols-2 gap-4 pt-3">
               <div>
-                <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-1">Conseillers (premier appel)</p>
+                <p className="text-xs font-medium text-slate-500 mb-1">Conseillers (premier appel)</p>
                 {c.advisers.length === 0 ? <p className="text-xs text-slate-400">Aucun.</p> : (
                   <table className="w-full text-xs">
                     <thead><tr className="text-slate-400"><th className="text-left font-medium">Conseiller</th><th className="text-right font-medium">Fiches</th><th className="text-right font-medium">Doublons</th><th className="text-right font-medium">Déjà reçus</th></tr></thead>
@@ -283,13 +283,13 @@ function Row({ c, review, open, onToggle, sendingThis, disabled, sentFlag, onSen
                 )}
               </div>
               <div>
-                <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-1">Exemple de fiche envoyée</p>
+                <p className="text-xs font-medium text-slate-500 mb-1">Exemple de fiche envoyée</p>
                 {c.sample ? <pre className="bg-white border border-slate-100 rounded-lg p-2 text-[11px] overflow-x-auto">{JSON.stringify(c.sample, null, 1)}</pre> : <p className="text-xs text-slate-400">Aucune fiche.</p>}
               </div>
             </div>
             {leads.length > 0 && (
               <div className="mt-3 overflow-x-auto">
-                <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-1">
+                <p className="text-xs font-medium text-slate-500 mb-1">
                   Fiches ({leads.length}{c.leads > leads.length ? ` premières sur ${c.leads}` : ""})
                 </p>
                 <table className="w-full text-xs">

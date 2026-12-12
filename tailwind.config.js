@@ -11,33 +11,38 @@ module.exports = {
           800: "#1B263B",
           700: "#243447",
         },
-        // Brand accent. `brand.DEFAULT` is the electric cyan; the ramp gives
-        // tints for hovers, rings and translucent fills.
+        // Brand accent — a calm green (Brevo-like), used sparingly: active menu
+        // item, focus rings, links, progress bars. Primary buttons use `ink`.
         brand: {
-          DEFAULT: "#00D2C8",
-          50: "#E6FBFA",
-          100: "#C0F5F2",
-          200: "#8AECE7",
-          300: "#4FE0D9",
-          400: "#1FD5CC",
-          500: "#00D2C8",
-          600: "#06B6D4",
-          700: "#0E8F9B",
-          800: "#116B75",
-          900: "#124F57",
+          DEFAULT: "#0B996E",
+          50: "#EEF8F3",
+          100: "#D6F1E3",
+          200: "#ABE2C6",
+          300: "#73CB9F",
+          400: "#33B07A",
+          500: "#0B996E",
+          600: "#09805C",
+          700: "#086A4D",
+          800: "#07523D",
+          900: "#053D2E",
+        },
+        // Near-black for primary buttons and strong text.
+        ink: {
+          DEFAULT: "#1F2328",
+          700: "#3A3F45",
         },
       },
       boxShadow: {
-        // Ultra-soft card elevation.
-        soft: "0 1px 2px 0 rgb(15 23 42 / 0.04)",
-        lift: "0 8px 24px -8px rgb(15 23 42 / 0.12), 0 2px 6px -2px rgb(15 23 42 / 0.05)",
+        // Flat surfaces: a hairline of depth at most.
+        soft: "0 1px 2px 0 rgb(16 24 40 / 0.03)",
+        lift: "0 4px 12px -4px rgb(16 24 40 / 0.08)",
         // Modals and popovers.
-        overlay: "0 24px 48px -12px rgb(15 23 42 / 0.25), 0 0 0 1px rgb(15 23 42 / 0.05)",
-        // Glow behind the brand button / logo.
-        glow: "0 0 0 1px rgb(0 210 200 / 0.20), 0 8px 24px -6px rgb(0 210 200 / 0.45)",
+        overlay: "0 20px 40px -12px rgb(16 24 40 / 0.18), 0 0 0 1px rgb(16 24 40 / 0.06)",
+        // Kept for compatibility; now a plain subtle shadow (no glow).
+        glow: "0 1px 2px 0 rgb(16 24 40 / 0.06)",
       },
       borderRadius: {
-        xl2: "0.875rem",
+        xl2: "0.75rem",
       },
       fontFamily: {
         sans: ["Inter", "InterVariable", "-apple-system", "Segoe UI", "system-ui", "sans-serif"],

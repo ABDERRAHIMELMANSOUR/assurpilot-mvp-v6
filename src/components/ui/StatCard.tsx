@@ -13,13 +13,14 @@ interface StatCardProps {
   tone?: Tone;
 }
 
+// Brevo-like: the icon is a quiet coloured glyph, no filled badge or ring.
 const TONE: Record<Tone, string> = {
-  brand:   "bg-brand-50 text-brand-700 ring-brand-100",
-  emerald: "bg-emerald-50 text-emerald-600 ring-emerald-100",
-  rose:    "bg-rose-50 text-rose-600 ring-rose-100",
-  amber:   "bg-amber-50 text-amber-600 ring-amber-100",
-  indigo:  "bg-indigo-50 text-indigo-600 ring-indigo-100",
-  slate:   "bg-slate-100 text-slate-500 ring-slate-100",
+  brand:   "text-brand-600",
+  emerald: "text-emerald-600",
+  rose:    "text-rose-600",
+  amber:   "text-amber-600",
+  indigo:  "text-indigo-600",
+  slate:   "text-slate-500",
 };
 
 /** Default glyph per tone, so callers get a sensible icon for free. */
@@ -67,12 +68,12 @@ export default function StatCard({
   return (
     <div className="stat-card">
       <div className="flex items-start justify-between gap-3">
-        <p className="text-[13px] font-medium text-slate-500 leading-5">{label}</p>
-        <span className={`inline-flex items-center justify-center w-9 h-9 rounded-lg ring-1 ${TONE[tone]}`}>
+        <p className="text-sm text-slate-600 leading-5">{label}</p>
+        <span className={`inline-flex items-center justify-center w-5 h-5 ${TONE[tone]}`}>
           {icon ?? <DefaultIcon tone={tone} />}
         </span>
       </div>
-      <p className="mt-2 text-[28px] leading-9 font-semibold tracking-tight text-slate-900 tabular">{value}</p>
+      <p className="mt-3 text-[28px] leading-9 font-semibold tracking-[-0.01em] text-ink tabular">{value}</p>
       {sub && <p className={`text-xs mt-1 ${subColor}`}>{sub}</p>}
     </div>
   );

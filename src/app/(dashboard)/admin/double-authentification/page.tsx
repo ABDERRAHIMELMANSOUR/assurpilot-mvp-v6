@@ -247,7 +247,7 @@ export default function DoubleAuthentificationPage() {
       </div>
 
       {shown && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-navy-950/50 backdrop-blur-[2px] animate-fade-rise" onClick={() => setShown(null)}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/30 animate-fade-rise" onClick={() => setShown(null)}>
           <div className="card w-full max-w-md p-6 space-y-4" onClick={(e) => e.stopPropagation()}>
             <div>
               <h2 className="text-base font-semibold text-slate-900">

@@ -77,7 +77,7 @@ export default function StatsSection({ teams, agents, caption }: Props) {
 
       {/* ── Par équipe ─────────────────────────────────────────────────── */}
       <div className="px-5 pt-4">
-        <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-2">
+        <p className="text-xs font-medium text-slate-500 mb-2">
           Par équipe
         </p>
       </div>
@@ -133,7 +133,7 @@ export default function StatsSection({ teams, agents, caption }: Props) {
           {teams.length > 0 && (
             <tfoot className="bg-slate-50/70 border-t border-slate-100">
               <tr>
-                <td className="table-td text-xs font-semibold text-slate-500 uppercase tracking-wider" colSpan={4}>
+                <td className="table-td text-sm font-semibold text-ink" colSpan={4}>
                   Total
                 </td>
                 <td className="table-td text-right text-sm font-semibold">{grandTotal}</td>
@@ -147,7 +147,7 @@ export default function StatsSection({ teams, agents, caption }: Props) {
 
       {/* ── Par conseiller ─────────────────────────────────────────────── */}
       <div className="px-5 pt-5">
-        <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-2">
+        <p className="text-xs font-medium text-slate-500 mb-2">
           Par conseiller
         </p>
       </div>

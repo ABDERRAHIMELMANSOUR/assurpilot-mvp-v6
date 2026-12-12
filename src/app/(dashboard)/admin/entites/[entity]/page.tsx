@@ -167,7 +167,7 @@ export default function EntityWorkspacePage({ params }: { params: { entity: stri
       {/* Roster */}
       <div className="grid md:grid-cols-2 gap-3 mb-5">
         <div className="card p-4">
-          <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Coachs</p>
+          <p className="text-sm font-semibold text-ink mb-2">Coachs</p>
           {coaches.length === 0 ? <p className="text-sm text-slate-400">Aucun coach.</p> : (
             <ul className="space-y-1">
               {coaches.map((c) => (
@@ -182,7 +182,7 @@ export default function EntityWorkspacePage({ params }: { params: { entity: stri
           )}
         </div>
         <div className="card p-4">
-          <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Conseillers</p>
+          <p className="text-sm font-semibold text-ink mb-2">Conseillers</p>
           {conseillers.length === 0 ? <p className="text-sm text-slate-400">Aucun conseiller.</p> : (
             <ul className="space-y-1 max-h-40 overflow-y-auto">
               {conseillers.map((c) => (

@@ -100,7 +100,7 @@ export default function AdminActivitePage() {
                   </div>
                   {open && (
                     <div className="px-5 pb-4 bg-slate-50 border-t border-slate-100">
-                      <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider mt-3 mb-2">
+                      <p className="text-sm font-semibold text-ink mt-3 mb-2">
                         5 dernières connexions
                       </p>
                       {u.loginLogs.length === 0 ? (

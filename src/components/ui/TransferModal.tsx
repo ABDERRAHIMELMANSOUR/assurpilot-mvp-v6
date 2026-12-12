@@ -102,8 +102,8 @@ export default function TransferModal({ call, onClose, onDone }: Props) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-navy-950/50 backdrop-blur-[2px] animate-fade-rise" onClick={onClose}>
-      <div className="bg-white rounded-2xl shadow-overlay w-full max-w-md" onClick={(e) => e.stopPropagation()}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/30 animate-fade-rise" onClick={onClose}>
+      <div className="bg-white rounded-xl2 shadow-overlay w-full max-w-md" onClick={(e) => e.stopPropagation()}>
         <div className="px-6 py-4 border-b border-slate-100">
           <h2 className="text-base font-semibold text-slate-900">Qualifier et transférer</h2>
           <p className="text-xs text-slate-500 mt-0.5 font-mono">

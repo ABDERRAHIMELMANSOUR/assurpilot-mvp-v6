@@ -203,7 +203,7 @@ function NavLink({ item, onNavigate }: { item: NavItem; onNavigate?: () => void 
       <span className="nav-link nav-link-disabled" aria-disabled title="Module bientôt disponible">
         <Icon name={item.icon} />
         <span className="truncate">{item.label}</span>
-        <span className="ml-auto rounded-md border border-white/10 bg-white/[0.04] px-1.5 py-px text-[10px] font-medium text-slate-400">
+        <span className="ml-auto rounded-full bg-slate-100 px-2 py-px text-[11px] font-medium text-slate-500">
           Bientôt
         </span>
       </span>
@@ -217,11 +217,11 @@ function NavLink({ item, onNavigate }: { item: NavItem; onNavigate?: () => void 
       aria-current={active ? "page" : undefined}
       className={`nav-link ${active ? "nav-link-active" : ""}`}
     >
-      <Icon name={item.icon} className={`w-[18px] h-[18px] ${active ? "text-brand-400" : ""}`} />
+      <Icon name={item.icon} className={`w-[18px] h-[18px] ${active ? "text-brand-700" : "text-slate-500"}`} />
       <span className="truncate">{item.label}</span>
       {badge > 0 && (
         <span
-          className="ml-auto min-w-[20px] h-5 px-1.5 rounded-full bg-amber-400 text-navy-950 text-[11px] font-bold flex items-center justify-center animate-pulse"
+          className="ml-auto min-w-[20px] h-5 px-1.5 rounded-full bg-amber-400 text-ink text-[11px] font-semibold flex items-center justify-center"
           title={`${badge} action(s) de coach non lue(s)`}
           aria-label={`${badge} action(s) de coach non lue(s)`}
         >
@@ -237,20 +237,19 @@ const roleLabel: Record<string, string> = {
   SUPERVISEUR:    "Coach",
   ADMINISTRATEUR: "Administrateur",
 };
-// Dark-surface variants: the light .badge-* tints wash out on the navy panel.
 const roleBadgeCls: Record<string, string> = {
-  CONSEILLER:     "bg-brand-500/15 text-brand-300 border-brand-500/25",
-  SUPERVISEUR:    "bg-amber-400/15 text-amber-300 border-amber-400/25",
-  ADMINISTRATEUR: "bg-slate-400/15 text-slate-300 border-slate-400/25",
+  CONSEILLER:     "bg-brand-50 text-brand-800",
+  SUPERVISEUR:    "bg-amber-50 text-amber-800",
+  ADMINISTRATEUR: "bg-slate-100 text-slate-700",
 };
 
 function Logo() {
   return (
     <div className="flex items-center gap-2.5">
-      <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-brand-300 to-brand-600 shadow-glow flex items-center justify-center flex-shrink-0">
-        <Icon name="phone" className="w-4 h-4 text-navy-950" />
+      <div className="w-7 h-7 rounded-lg bg-brand-500 flex items-center justify-center flex-shrink-0">
+        <Icon name="phone" className="w-4 h-4 text-white" />
       </div>
-      <span className="text-[15px] font-semibold text-white tracking-tight">AssurPilot</span>
+      <span className="text-[17px] font-semibold text-ink tracking-[-0.01em]">AssurPilot</span>
     </div>
   );
 }
@@ -275,38 +274,38 @@ export default function Sidebar() {
   return (
     <>
       {/* Top bar, small screens only */}
-      <div className="lg:hidden fixed inset-x-0 top-0 z-40 h-14 bg-navy-950 border-b border-white/5 flex items-center justify-between px-4">
+      <div className="lg:hidden fixed inset-x-0 top-0 z-40 h-14 bg-white border-b border-slate-200 flex items-center justify-between px-4">
         <Logo />
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="relative p-2 -mr-2 rounded-lg text-slate-300 hover:text-white hover:bg-white/10"
+          className="relative p-2 -mr-2 rounded-lg text-slate-600 hover:text-ink hover:bg-slate-100"
           aria-label="Ouvrir le menu"
         >
           <Icon name="menu" className="w-5 h-5" />
-          {routingUnread > 0 && <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-amber-400" />}
+          {routingUnread > 0 && <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-amber-500" />}
         </button>
       </div>
       {/* Spacer so page content starts below the fixed top bar */}
       <div className="lg:hidden h-14 w-full flex-shrink-0" aria-hidden />
 
       {open && (
-        <div className="lg:hidden fixed inset-0 z-40 bg-navy-950/60 backdrop-blur-sm" onClick={() => setOpen(false)} aria-hidden />
+        <div className="lg:hidden fixed inset-0 z-40 bg-slate-900/30" onClick={() => setOpen(false)} aria-hidden />
       )}
 
       <aside
-        className={`fixed inset-y-0 left-0 z-50 w-64 bg-navy-950 border-r border-white/5 flex flex-col
+        className={`fixed inset-y-0 left-0 z-50 w-64 bg-white border-r border-slate-200 flex flex-col
                     transition-transform duration-200 ease-out
                     lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 lg:flex-shrink-0
                     ${open ? "translate-x-0" : "-translate-x-full"}`}
       >
         {/* Logo */}
-        <div className="h-16 px-5 flex items-center justify-between border-b border-white/5 flex-shrink-0">
+        <div className="h-16 px-5 flex items-center justify-between flex-shrink-0">
           <Logo />
           <button
             type="button"
             onClick={() => setOpen(false)}
-            className="lg:hidden p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10"
+            className="lg:hidden p-1.5 rounded-lg text-slate-500 hover:text-ink hover:bg-slate-100"
             aria-label="Fermer le menu"
           >
             <Icon name="close" className="w-5 h-5" />
@@ -316,7 +315,7 @@ export default function Sidebar() {
         {/* Nav */}
         <nav className="flex-1 px-3 pb-4 overflow-y-auto" aria-label="Navigation principale">
           {sections.map((section, i) => (
-            <div key={section.title ?? `s${i}`} className={section.title ? "" : "pt-4"}>
+            <div key={section.title ?? `s${i}`} className={section.title ? "" : "pt-2"}>
               {section.title && <p className="nav-section">{section.title}</p>}
               <div className="space-y-0.5">
                 {section.items.map((item) => (
@@ -328,19 +327,19 @@ export default function Sidebar() {
         </nav>
 
         {/* User info + logout */}
-        <div className="px-3 py-3 border-t border-white/5 flex-shrink-0">
+        <div className="px-3 py-3 border-t border-slate-200 flex-shrink-0">
           <WhatsAppAlertSettings />
           <div className="flex items-center gap-3 rounded-lg px-2 py-2">
-            <div className="w-9 h-9 rounded-full bg-gradient-to-br from-brand-500/25 to-brand-700/25 border border-brand-500/30 flex items-center justify-center text-xs font-semibold text-brand-200 flex-shrink-0">
+            <div className="w-8 h-8 rounded-full bg-ink flex items-center justify-center text-[11px] font-semibold text-white flex-shrink-0">
               {initials}
             </div>
             <div className="min-w-0 flex-1">
-              <p className="text-[13px] font-medium text-slate-100 truncate">{user?.name}</p>
-              <span className={`badge !text-[10.5px] !px-1.5 !py-0 mt-0.5 ${roleBadgeCls[role]}`}>{roleLabel[role]}</span>
+              <p className="text-[13px] font-medium text-ink truncate">{user?.name}</p>
+              <span className={`badge !text-[11px] !px-2 !py-0 mt-0.5 ${roleBadgeCls[role]}`}>{roleLabel[role]}</span>
             </div>
             <button
               onClick={() => signOut({ callbackUrl: "/login" })}
-              className="p-2 rounded-lg text-slate-400 hover:text-rose-300 hover:bg-rose-500/10 transition-colors"
+              className="p-2 rounded-lg text-slate-500 hover:text-rose-700 hover:bg-rose-50 transition-colors"
               title="Déconnexion"
               aria-label="Déconnexion"
             >

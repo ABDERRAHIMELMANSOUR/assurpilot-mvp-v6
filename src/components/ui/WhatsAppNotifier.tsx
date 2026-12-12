@@ -158,7 +158,7 @@ export function WhatsAppAlertSettings() {
     try { setPerm(await Notification.requestPermission()); } catch { /* refused by the browser */ }
   }
 
-  const cls = "w-full flex items-center gap-2 px-3 py-1.5 text-xs text-slate-400 hover:text-slate-100 hover:bg-white/5 rounded-xl transition-colors";
+  const cls = "w-full flex items-center gap-2 px-3 py-1.5 text-xs text-slate-600 hover:text-ink hover:bg-slate-100 rounded-lg transition-colors";
   return (
     <div className="mb-1">
       <button type="button" className={cls} onClick={() => { unlockAudio(); setSound(!sound); if (!sound) playChime(); }} aria-pressed={sound}
