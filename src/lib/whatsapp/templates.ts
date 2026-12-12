@@ -72,7 +72,7 @@ export function wabaForPole(pole: TemplatePole | null | undefined): string {
   return dedicated?.configured ? dedicated.wabaId : waNumber("PRIMARY").wabaId;
 }
 
-async function fetchFromMeta(waba: string): Promise<MetaTemplate[] | null> {
+export async function fetchFromMeta(waba: string): Promise<MetaTemplate[] | null> {
   const token = accessToken();
   if (!token || !waba) return null;
   const url =
