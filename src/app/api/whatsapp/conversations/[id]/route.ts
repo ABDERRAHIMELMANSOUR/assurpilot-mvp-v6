@@ -13,6 +13,7 @@ import { badRequest, handleApiError, readJson, requireUser } from "@/lib/api";
 import { assertCanAssign, canReply, loadVisibleConversation } from "@/lib/whatsapp/scope";
 import { withWhatsAppTables } from "@/lib/whatsapp/tables";
 import { scheduleWhatsAppAzzur } from "@/lib/whatsapp/azzur";
+import { scheduleWhatsAppWelcome } from "@/lib/whatsapp/welcome";
 import { routeKeyFor } from "@/lib/azzurRouting";
 import { sendingNumberForPole } from "@/lib/whatsapp/config";
 import { composerState, isFromAd } from "@/lib/whatsapp/rules";
@@ -37,7 +38,7 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
         select: {
           id: true, direction: true, type: true, body: true, templateName: true,
           status: true, errorCode: true, errorTitle: true, createdAt: true, statusAt: true,
-          phoneNumberId: true, sentById: true, mediaId: true, mediaMime: true, mediaFilename: true,
+          phoneNumberId: true, sentById: true, mediaId: true, mediaMime: true, mediaFilename: true, autoStep: true,
         },
       })),
       conversationPole(conv).then((pole) => sendingNumberForPole(pole)),
@@ -96,6 +97,16 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
             detail: user.role === "ADMINISTRATEUR" ? conv.azzurDetail : null,
           }
         : null,
+      // Automatic welcome (src/lib/whatsapp/welcome.ts) and the phone appointment the client asked.
+      welcome: conv.welcomeState
+        ? {
+            state: conv.welcomeState,
+            at: conv.welcomeAt,
+            detail: conv.welcomeDetail,
+            callbackSlot: conv.callbackSlot,
+            callbackSlotAt: conv.callbackSlotAt,
+          }
+        : null,
       // The media id stays on the server: the browser gets /api/whatsapp/media/:id.
       messages: messages.reverse().map(({ mediaId, mediaMime, mediaFilename, ...m }) => {
         const by = m.sentById ? senders.get(m.sentById) : null;
@@ -140,6 +151,8 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     });
     // A client who wrote, now given to a Santé ALM adviser: their AZZUR fiche (if switched on).
     if (target) scheduleWhatsAppAzzur([updated.id]);
+    // A new client who was waiting for an adviser: their automatic welcome, if still fresh.
+    if (target) scheduleWhatsAppWelcome([updated.id], "assigned");
     return NextResponse.json({ id: updated.id, owner: updated.owner });
   } catch (error) {
     return handleApiError(error, "PATCH /api/whatsapp/conversations/[id]");

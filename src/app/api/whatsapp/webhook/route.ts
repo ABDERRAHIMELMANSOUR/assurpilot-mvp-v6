@@ -14,6 +14,7 @@ import { NextResponse } from "next/server";
 import { waitUntil } from "@vercel/functions";
 import { fetchMediaBatch } from "@/lib/whatsapp/media";
 import { scheduleWhatsAppAzzur } from "@/lib/whatsapp/azzur";
+import { scheduleWhatsAppWelcome } from "@/lib/whatsapp/welcome";
 import type { NextRequest } from "next/server";
 import { timingSafeEqual } from "node:crypto";
 import { appSecret, verifyToken } from "@/lib/whatsapp/config";
@@ -72,6 +73,8 @@ export async function POST(req: NextRequest) {
     if (media.length) waitUntil(fetchMediaBatch(media));
     // AZZUR fiche (ALM Santé) for a client who wrote, when switched on: also after the answer.
     scheduleWhatsAppAzzur(conversations);
+    // Automatic welcome of a new client on behalf of their adviser (off unless switched on).
+    scheduleWhatsAppWelcome(conversations);
     return NextResponse.json({ ok: true, ...report });
   } catch (error) {
     // A 5xx makes Meta retry later, which is what we want on a database hiccup.

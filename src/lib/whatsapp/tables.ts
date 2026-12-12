@@ -3,7 +3,7 @@
 // Creates the WhatsApp tables on first use, as the Keyyo and routing journals do,
 // so the feature works without anyone running SQL by hand. CREATE ... IF NOT
 // EXISTS only: nothing else is touched. Same text as prisma/sql/011-whatsapp.sql followed by
-// prisma/sql/012-whatsapp-dispatch.sql and 013-whatsapp-azzur.sql, 015-whatsapp-leads.sql, 016-whatsapp-ad-prefill.sql and 017-whatsapp-message-delete.sql.
+// prisma/sql/012-whatsapp-dispatch.sql and 013-whatsapp-azzur.sql, 015-whatsapp-leads.sql, 016-whatsapp-ad-prefill.sql, 017-whatsapp-message-delete.sql and 018-whatsapp-welcome.sql.
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 
@@ -158,12 +158,19 @@ BEGIN
       BEFORE UPDATE OF "deletedAt", "deletedById" ON public."wa_messages"
       FOR EACH ROW EXECUTE FUNCTION public.wa_messages_check_delete();
   END IF;
+  -- 018: automatic welcome of a new client (state per conversation, callback slot).
+  ALTER TABLE public."wa_conversations" ADD COLUMN IF NOT EXISTS "welcomeState" TEXT;
+  ALTER TABLE public."wa_conversations" ADD COLUMN IF NOT EXISTS "welcomeAt" TIMESTAMP(3);
+  ALTER TABLE public."wa_conversations" ADD COLUMN IF NOT EXISTS "welcomeDetail" TEXT;
+  ALTER TABLE public."wa_conversations" ADD COLUMN IF NOT EXISTS "callbackSlot" TEXT;
+  ALTER TABLE public."wa_conversations" ADD COLUMN IF NOT EXISTS "callbackSlotAt" TIMESTAMP(3);
+  ALTER TABLE public."wa_messages" ADD COLUMN IF NOT EXISTS "autoStep" TEXT;
 END
 $whatsapp$`;
 
 export const WHATSAPP_TABLES_HINT =
   "Les tables WhatsApp n'ont pas pu être créées dans la base (droits insuffisants ?) : " +
-  "exécutez prisma/sql/011-whatsapp.sql puis 012-whatsapp-dispatch.sql, 013-whatsapp-azzur.sql, 015-whatsapp-leads.sql, 016-whatsapp-ad-prefill.sql et 017-whatsapp-message-delete.sql dans le SQL editor.";
+  "exécutez prisma/sql/011-whatsapp.sql puis 012-whatsapp-dispatch.sql, 013-whatsapp-azzur.sql, 015-whatsapp-leads.sql, 016-whatsapp-ad-prefill.sql, 017-whatsapp-message-delete.sql et 018-whatsapp-welcome.sql dans le SQL editor.";
 
 let ready: Promise<void> | null = null;
 
