@@ -28,6 +28,8 @@ import { NEW_MESSAGES_EVENT, OPEN_EVENT, setOpenConversation } from "@/lib/whats
 import { COMPOSER_LABEL, LEAD_LABEL, LEAD_STATUSES, templateAllowedFor, type ComposerState, type LeadStatus } from "@/lib/whatsapp/rules";
 import { ACCEPT, PendingFile, VoiceRecorder, preparePickedFile } from "@/components/ui/WhatsAppAttach";
 import { failureHint } from "@/lib/whatsapp/errors";
+import { WELCOME_LABEL, isActiveWelcome, type WelcomeState } from "@/lib/whatsapp/welcomeRules";
+import UiIcon from "@/components/ui/UiIcon";
 
 type Mode = "conseiller" | "coach" | "admin";
 
@@ -55,6 +57,8 @@ type ConversationRow = {
   composerState: ComposerState;
   fromAd: boolean;
   leadStatus: LeadStatus | null;
+  callbackSlot?: string | null;
+  welcomeState?: WelcomeState | null;
 };
 
 type Message = {
@@ -69,6 +73,8 @@ type Message = {
   createdAt: string;
   media: { url: string; mime: string; filename: string | null } | null;
   sentBy: { id: string; name: string; role: string } | null;
+  /** Sent by the automatic welcome on behalf of the adviser. */
+  autoStep?: string | null;
 };
 
 type Detail = {
@@ -93,6 +99,7 @@ type Detail = {
   /** Administrators and responsables: "⋯ > Supprimer" on each message (checked again by the API and the database). */
   canDelete?: boolean;
   azzur: { outcome: string; ficheId: string | null; at: string | null; detail: string | null } | null;
+  welcome?: { state: WelcomeState; at: string | null; detail: string | null; callbackSlot: string | null; callbackSlotAt: string | null } | null;
 };
 
 type Meta = {
@@ -166,7 +173,7 @@ function MediaBody({ m }: { m: Message }) {
   }
   return (
     <a href={url} className="inline-flex items-center gap-1 text-sm text-brand-700 underline break-all">
-      📎 {filename || "Document"}
+      <UiIcon name="paperclip" /> {filename || "Document"}
     </a>
   );
 }
@@ -211,7 +218,7 @@ function MessageMenu({ open, onToggle, onDelete, align }: { open: boolean; onTog
             className={`absolute z-20 mt-1 w-36 rounded-lg border border-slate-200 bg-white py-1 shadow-lg ${align === "right" ? "right-0" : "left-0"}`}
           >
             <button type="button" role="menuitem" onClick={onDelete} className="w-full px-3 py-1.5 text-left text-sm text-rose-700 hover:bg-rose-50">
-              🗑 Supprimer
+              <span className="inline-flex items-center gap-1.5"><UiIcon name="trash" />Supprimer</span>
             </button>
           </div>
         </>
@@ -559,11 +566,11 @@ export default function WhatsAppInbox({ mode }: { mode: Mode }) {
   const title = mode === "conseiller" ? "Mes conversations WhatsApp" : mode === "coach" ? "WhatsApp de l'équipe" : "Toutes les conversations WhatsApp";
 
   return (
-    <div className="p-6 max-w-7xl mx-auto">
+    <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto">
       <div className="mb-4 flex items-start justify-between flex-wrap gap-3">
         <div>
-          <h1 className="text-xl font-semibold text-slate-900">{title}</h1>
-          <p className="text-sm text-slate-500 mt-0.5">
+          <h1 className="page-title">{title}</h1>
+          <p className="page-subtitle">
             {rows.length} conversation{rows.length > 1 ? "s" : ""}
           </p>
         </div>
@@ -653,6 +660,14 @@ export default function WhatsAppInbox({ mode }: { mode: Mode }) {
                 {c.leadStatus && (
                   <span className={`text-[10px] px-1.5 rounded-full border ${LEAD_CLASS[c.leadStatus]}`}>{LEAD_LABEL[c.leadStatus]}</span>
                 )}
+                {c.callbackSlot && (
+                  <span className="text-[10px] px-1.5 rounded-full border border-amber-200 text-amber-800 bg-amber-50 truncate max-w-[10rem]" title={`Rendez-vous téléphonique demandé : ${c.callbackSlot}`}>
+                    <UiIcon name="phone" className="w-3 h-3" /> {c.callbackSlot}
+                  </span>
+                )}
+                {!c.callbackSlot && isActiveWelcome(c.welcomeState) && (
+                  <span className="text-[10px] px-1.5 rounded-full border border-sky-200 text-sky-700 bg-sky-50">Accueil auto</span>
+                )}
               </div>
             </button>
           ))}
@@ -689,6 +704,18 @@ export default function WhatsAppInbox({ mode }: { mode: Mode }) {
                       {mode === "admin" && (detail.azzur.outcome === "failed" || detail.azzur.outcome === "skipped") && (
                         <button className="ml-2 underline text-slate-600" onClick={() => void retryAzzur()}>Réessayer</button>
                       )}
+                    </p>
+                  )}
+                  {detail.welcome?.callbackSlot && (
+                    <p className="text-xs mt-1 rounded-lg border border-amber-200 bg-amber-50 text-amber-900 px-2 py-1">
+                      <UiIcon name="phone" className="w-3.5 h-3.5" /> Rendez-vous téléphonique demandé : <b>« {detail.welcome.callbackSlot} »</b>
+                      {detail.welcome.callbackSlotAt ? ` (le ${formatTime(detail.welcome.callbackSlotAt)})` : ""}
+                    </p>
+                  )}
+                  {detail.welcome && detail.welcome.state !== "SKIPPED" && !(detail.welcome.state === "CALLBACK" && detail.welcome.callbackSlot) && (
+                    <p className="text-xs mt-0.5 text-sky-700" title={detail.welcome.detail ?? undefined}>
+                      {WELCOME_LABEL[detail.welcome.state] ?? detail.welcome.state}
+                      {isActiveWelcome(detail.welcome.state) ? " · écrire au client arrête l'accueil automatique" : ""}
                     </p>
                   )}
                   <LeadPanel detail={detail} busy={qualifying} note={leadNote} onQualify={(st) => void qualify(st)} />
@@ -729,6 +756,9 @@ export default function WhatsAppInbox({ mode }: { mode: Mode }) {
                       {!(m.media && isPlaceholder(m.body)) && <p className="text-slate-800">{m.body}</p>}
                       <p className="text-[11px] text-slate-400 text-right mt-0.5">
                         {m.direction === "OUT" && m.sentBy && <span className="mr-1" title="Auteur du message">{m.sentBy.name} ·</span>}
+                        {m.direction === "OUT" && !m.sentBy && m.autoStep && (
+                          <span className="mr-1" title="Envoyé automatiquement au nom du conseiller">Accueil automatique ·</span>
+                        )}
                         {formatTime(m.createdAt)}
                         {m.direction === "OUT" && <StatusMark status={m.status} />}
                       </p>
@@ -817,7 +847,7 @@ export default function WhatsAppInbox({ mode }: { mode: Mode }) {
                             disabled={sending}
                             onClick={() => fileInputRef.current?.click()}
                           >
-                            📎
+                            <UiIcon name="paperclip" />
                           </button>
                           <textarea
                             className="input flex-1 min-h-[44px]"

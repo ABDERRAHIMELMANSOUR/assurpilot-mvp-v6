@@ -41,10 +41,10 @@ export default function AdminActivitePage() {
   useEffect(() => { load(); }, [load]);
 
   return (
-    <div className="p-6 max-w-4xl mx-auto">
+    <div className="p-4 sm:p-6 lg:p-8 max-w-4xl mx-auto">
       <div className="mb-6">
-        <h1 className="text-xl font-semibold text-slate-900">Activité des utilisateurs</h1>
-        <p className="text-sm text-slate-500 mt-0.5">Dernières connexions et historique d'activité</p>
+        <h1 className="page-title">Activité des utilisateurs</h1>
+        <p className="page-subtitle">Dernières connexions et historique d'activité</p>
       </div>
 
       {loading ? (
@@ -100,7 +100,7 @@ export default function AdminActivitePage() {
                   </div>
                   {open && (
                     <div className="px-5 pb-4 bg-slate-50 border-t border-slate-100">
-                      <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider mt-3 mb-2">
+                      <p className="text-sm font-semibold text-ink mt-3 mb-2">
                         5 dernières connexions
                       </p>
                       {u.loginLogs.length === 0 ? (

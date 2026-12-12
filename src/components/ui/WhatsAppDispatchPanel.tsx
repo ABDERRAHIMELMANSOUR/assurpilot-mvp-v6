@@ -91,11 +91,11 @@ export default function WhatsAppDispatchPanel({ mode }: { mode: "coach" | "admin
   const activeCount = state?.people.filter((p) => p.isActive).length ?? 0;
 
   return (
-    <div className="p-6 max-w-5xl mx-auto space-y-4">
+    <div className="p-4 sm:p-6 lg:p-8 max-w-5xl mx-auto space-y-4">
       <div className="flex items-start justify-between flex-wrap gap-3">
         <div>
-          <h1 className="text-xl font-semibold text-slate-900">Dispatching WhatsApp</h1>
-          <p className="text-sm text-slate-500 mt-0.5 max-w-2xl">
+          <h1 className="page-title">Dispatching WhatsApp</h1>
+          <p className="page-subtitle max-w-2xl">
             Répartition des nouvelles conversations entrantes : le conseiller qui a déjà eu le client en appel s&apos;il est
             activé, sinon tour à tour entre les conseillers activés (celui qui en a reçu une il y a le plus longtemps).
             Personne n&apos;est activé : la conversation va dans « Non attribuées ». Indépendant du réglage des appels.

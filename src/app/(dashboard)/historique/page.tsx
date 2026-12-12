@@ -172,11 +172,11 @@ export default function HistoriquePage() {
   const pages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
 
   return (
-    <div className="p-6 max-w-7xl mx-auto">
+    <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto">
       <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold text-slate-900">Historique des appels</h1>
-          <p className="text-sm text-slate-500 mt-0.5">
+          <h1 className="page-title">Historique des appels</h1>
+          <p className="page-subtitle">
             Tous les mois enregistrés, en lecture seule
             {options && <> · Périmètre : <span className="font-medium text-slate-700">{options.scopeLabel}</span></>}
           </p>

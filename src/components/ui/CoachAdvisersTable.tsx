@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useToast } from "@/components/ui/Toast";
 import { errorMessage, fetchJson } from "@/lib/fetchJson";
 import { TAUX_GLOBAL_FORMULE, formatTaux } from "@/lib/rates";
+import UiIcon from "@/components/ui/UiIcon";
 
 export type AdviserStats = {
   id: string;
@@ -189,7 +190,7 @@ export default function CoachAdvisersTable({ rows, settings, onSettingsChange, a
                       )}
                       {s?.isActive && s.isBoosted && (
                         <span className="badge badge-amber" style={{ fontSize: "10px", padding: "1px 6px" }}>
-                          ⚡ Boosté
+                          <UiIcon name="bolt" className="w-3 h-3" /> Boosté
                         </span>
                       )}
                     </div>
@@ -253,7 +254,7 @@ export default function CoachAdvisersTable({ rows, settings, onSettingsChange, a
                           s?.isBoosted ? "btn-primary" : "btn-secondary"
                         }`}
                       >
-                        ⚡ {s?.isBoosted ? "Boosté" : "Booster"}
+                        <UiIcon name="bolt" className="w-3.5 h-3.5" /> {s?.isBoosted ? "Boosté" : "Booster"}
                       </button>
                     </div>
                   </td>

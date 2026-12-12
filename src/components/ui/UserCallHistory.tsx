@@ -111,7 +111,7 @@ export default function UserCallHistory({
   const contrats = calls.filter((c) => isContractResult(c.result?.resultat, resultLabels)).length;
 
   return (
-    <div className="p-6 max-w-6xl mx-auto">
+    <div className="p-4 sm:p-6 lg:p-8 max-w-6xl mx-auto">
       {backHref && (
         <Link href={backHref} className="text-xs text-brand-600 hover:underline">← {backLabel}</Link>
       )}
@@ -122,7 +122,7 @@ export default function UserCallHistory({
             {profile ? `${profile.prenom[0]}${profile.nom[0]}` : "…"}
           </div>
           <div>
-            <h1 className="text-xl font-semibold text-slate-900">
+            <h1 className="page-title">
               {heading ?? (profile ? `${profile.prenom} ${profile.nom}` : "Chargement...")}
             </h1>
             {subtitle && <p className="text-sm text-slate-500 mt-0.5">{subtitle}</p>}

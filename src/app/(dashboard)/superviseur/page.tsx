@@ -80,11 +80,11 @@ export default function CoachDashboardPage() {
   const teamLabel = team?.nom ?? "votre équipe";
 
   return (
-    <div className="p-6 max-w-6xl mx-auto">
-      <div className="mb-5 flex items-start justify-between flex-wrap gap-3">
+    <div className="p-4 sm:p-6 lg:p-8 max-w-6xl mx-auto">
+      <div className="mb-6 flex items-start justify-between flex-wrap gap-4">
         <div>
-          <h1 className="text-xl font-semibold text-slate-900">Vue d&apos;ensemble — {team?.nom ?? "Équipe"}</h1>
-          <p className="text-sm text-slate-500 mt-0.5">Appels reçus et conseillers de votre équipe</p>
+          <h1 className="page-title">Vue d&apos;ensemble — {team?.nom ?? "Équipe"}</h1>
+          <p className="page-subtitle">Appels reçus et conseillers de votre équipe</p>
         </div>
         <DateFilter value={filter} onChange={setFilter} allowAll={false} />
       </div>

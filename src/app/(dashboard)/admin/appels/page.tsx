@@ -76,11 +76,11 @@ export default function AdminAppelsPage() {
   const totalAttempts = filtered.reduce((sum, c) => sum + (c.attemptCount ?? 1), 0);
 
   return (
-    <div className="p-6 max-w-full mx-auto">
-      <div className="mb-5 flex items-start justify-between flex-wrap gap-3">
+    <div className="p-4 sm:p-6 lg:p-8 max-w-full mx-auto">
+      <div className="mb-6 flex items-start justify-between flex-wrap gap-4">
         <div>
-          <h1 className="text-xl font-semibold text-slate-900">Tous les appels</h1>
-          <p className="text-sm text-slate-500 mt-0.5">
+          <h1 className="page-title">Tous les appels</h1>
+          <p className="page-subtitle">
             {grouped
               ? `${filtered.length} numéro${filtered.length > 1 ? "s" : ""} · ${totalAttempts} appel${totalAttempts > 1 ? "s" : ""}`
               : `${filtered.length} appel${filtered.length > 1 ? "s" : ""}`}

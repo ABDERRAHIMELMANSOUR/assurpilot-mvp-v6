@@ -22,7 +22,9 @@ export function verifySignature(rawBody: string, header: string | null, secret: 
 export type OutgoingMessage =
   | { kind: "text"; body: string }
   | { kind: "template"; name: string; language: string; params: string[] }
-  | { kind: "media"; mediaType: "image" | "audio" | "video" | "document"; id: string; caption?: string; filename?: string };
+  | { kind: "media"; mediaType: "image" | "audio" | "video" | "document"; id: string; caption?: string; filename?: string }
+  /** Text with up to three reply buttons (free-form: only inside the client's 24-hour window). */
+  | { kind: "buttons"; body: string; buttons: readonly { id: string; title: string }[] };
 
 export type SendResult =
   | { ok: true; waMessageId: string }
@@ -44,6 +46,13 @@ export async function sendMessage(phoneNumberId: string, to: string, msg: Outgoi
   if (msg.kind === "text") {
     payload.type = "text";
     payload.text = { preview_url: false, body: msg.body };
+  } else if (msg.kind === "buttons") {
+    payload.type = "interactive";
+    payload.interactive = {
+      type: "button",
+      body: { text: msg.body },
+      action: { buttons: msg.buttons.map((b) => ({ type: "reply", reply: { id: b.id, title: b.title } })) },
+    };
   } else if (msg.kind === "media") {
     payload.type = msg.mediaType;
     const part: Record<string, string> = { id: msg.id };

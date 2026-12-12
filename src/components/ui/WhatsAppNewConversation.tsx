@@ -80,7 +80,7 @@ export default function WhatsAppNewConversation({
   }
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-start justify-center p-4 overflow-y-auto" onClick={onClose}>
+    <div className="fixed inset-0 z-50 bg-slate-900/30 flex items-start justify-center p-4 overflow-y-auto" onClick={onClose}>
       <div className="card w-full max-w-xl mt-10 p-5 space-y-4" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-start justify-between gap-3">
           <div>

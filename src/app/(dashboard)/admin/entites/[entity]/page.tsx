@@ -119,11 +119,11 @@ export default function EntityWorkspacePage({ params }: { params: { entity: stri
   const totalAttempts = calls.reduce((sum, c) => sum + (c.attemptCount ?? 1), 0);
 
   return (
-    <div className="p-6 max-w-6xl mx-auto">
-      <div className="mb-5 flex items-start justify-between flex-wrap gap-3">
+    <div className="p-4 sm:p-6 lg:p-8 max-w-6xl mx-auto">
+      <div className="mb-6 flex items-start justify-between flex-wrap gap-4">
         <div>
-          <h1 className="text-xl font-semibold text-slate-900">Équipe {entity}</h1>
-          <p className="text-sm text-slate-500 mt-0.5">
+          <h1 className="page-title">Équipe {entity}</h1>
+          <p className="page-subtitle">
             {coaches.length} coach{coaches.length > 1 ? "s" : ""} ·{" "}
             {conseillers.length} conseiller{conseillers.length > 1 ? "s" : ""} ·{" "}
             {grouped
@@ -167,7 +167,7 @@ export default function EntityWorkspacePage({ params }: { params: { entity: stri
       {/* Roster */}
       <div className="grid md:grid-cols-2 gap-3 mb-5">
         <div className="card p-4">
-          <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Coachs</p>
+          <p className="text-sm font-semibold text-ink mb-2">Coachs</p>
           {coaches.length === 0 ? <p className="text-sm text-slate-400">Aucun coach.</p> : (
             <ul className="space-y-1">
               {coaches.map((c) => (
@@ -182,7 +182,7 @@ export default function EntityWorkspacePage({ params }: { params: { entity: stri
           )}
         </div>
         <div className="card p-4">
-          <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Conseillers</p>
+          <p className="text-sm font-semibold text-ink mb-2">Conseillers</p>
           {conseillers.length === 0 ? <p className="text-sm text-slate-400">Aucun conseiller.</p> : (
             <ul className="space-y-1 max-h-40 overflow-y-auto">
               {conseillers.map((c) => (

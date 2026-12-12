@@ -14,6 +14,7 @@ import { routeKeyFor, type RouteKey } from "@/lib/azzurRouting";
 import { loadWaAzzurSettings, poleOfNumber } from "@/lib/whatsapp/azzur";
 import { findTemplate } from "@/lib/whatsapp/templates";
 import { withWhatsAppTables } from "@/lib/whatsapp/tables";
+import { stopWelcomeForManual } from "@/lib/whatsapp/welcomeStop";
 
 export type SendRequest =
   | { type: "text"; body: string }
@@ -178,6 +179,9 @@ export async function sendInConversation(
       "Fenêtre de 24 h fermée sur le numéro actif : seul un modèle (template) peut être envoyé."
     );
   }
+
+  // A person writes: the automatic welcome (src/lib/whatsapp/welcome.ts) stops here for good.
+  await stopWelcomeForManual(conv.id);
 
   const body =
     req.type === "text"

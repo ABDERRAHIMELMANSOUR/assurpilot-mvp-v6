@@ -18,7 +18,7 @@ export default function CoachDirectCallsPage() {
 
   if (status === "loading") {
     return (
-      <div className="p-6 max-w-6xl mx-auto">
+      <div className="p-4 sm:p-6 lg:p-8 max-w-6xl mx-auto">
         <div className="h-8 w-48 bg-slate-100 rounded-lg animate-pulse mb-5" />
         <div className="grid grid-cols-3 gap-3 mb-5">
           {[0, 1, 2].map((i) => <div key={i} className="h-28 bg-slate-100 rounded-2xl animate-pulse" />)}
@@ -30,7 +30,7 @@ export default function CoachDirectCallsPage() {
 
   if (!currentUserId) {
     return (
-      <div className="p-6 max-w-6xl mx-auto">
+      <div className="p-4 sm:p-6 lg:p-8 max-w-6xl mx-auto">
         <div className="card p-8 text-center text-sm text-slate-500">
           Session expirée. Veuillez vous reconnecter.
         </div>

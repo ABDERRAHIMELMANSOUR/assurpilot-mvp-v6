@@ -17,10 +17,10 @@ export default function AdminCoachsPage() {
   useEffect(() => { fetchUsers(); }, [fetchUsers]);
 
   return (
-    <div className="p-6 max-w-5xl mx-auto">
+    <div className="p-4 sm:p-6 lg:p-8 max-w-5xl mx-auto">
       <div className="mb-6">
-        <h1 className="text-xl font-semibold text-slate-900">Coachs</h1>
-        <p className="text-sm text-slate-500 mt-0.5">
+        <h1 className="page-title">Coachs</h1>
+        <p className="page-subtitle">
           Gérez les coachs et leur assignation aux équipes
         </p>
       </div>

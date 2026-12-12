@@ -23,11 +23,11 @@ export default function AdminConseillersPage() {
     users;
 
   return (
-    <div className="p-6 max-w-5xl mx-auto">
+    <div className="p-4 sm:p-6 lg:p-8 max-w-5xl mx-auto">
       <div className="mb-6 flex items-start justify-between">
         <div>
-          <h1 className="text-xl font-semibold text-slate-900">Conseillers</h1>
-          <p className="text-sm text-slate-500 mt-0.5">
+          <h1 className="page-title">Conseillers</h1>
+          <p className="page-subtitle">
             Gérez tous les conseillers de la plateforme
           </p>
         </div>

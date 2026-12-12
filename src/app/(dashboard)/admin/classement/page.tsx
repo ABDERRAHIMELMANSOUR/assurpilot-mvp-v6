@@ -5,6 +5,7 @@ import ScopeFilter, { EMPTY_SCOPE, ScopeFilterState, withScope } from "@/compone
 import { errorMessage } from "@/lib/fetchJson";
 import { withParam } from "@/lib/query";
 import { TAUX_GLOBAL_FORMULE, formatTaux } from "@/lib/rates";
+import { RankMedal } from "@/components/ui/UiIcon";
 
 const EMPTY: DateFilterState = { period: "month", dateFrom: "", dateTo: "" };
 
@@ -42,16 +43,15 @@ export default function ClassementPage() {
 
   useEffect(() => { fetchStats(); }, [fetchStats]);
 
-  const medals = ["🥇", "🥈", "🥉"];
   // Bars scaled on the best rate of the list, so small rates stay readable.
   const bestTaux = Math.max(0, ...((stats?.leaderboard ?? []) as any[]).map((a) => a.tauxGlobal ?? a.tauxConversion ?? 0));
 
   return (
-    <div className="p-6 max-w-4xl mx-auto">
-      <div className="mb-5 flex items-start justify-between flex-wrap gap-3">
+    <div className="p-4 sm:p-6 lg:p-8 max-w-4xl mx-auto">
+      <div className="mb-6 flex items-start justify-between flex-wrap gap-4">
         <div>
-          <h1 className="text-xl font-semibold text-slate-900">Classement des conseillers</h1>
-          <p className="text-sm text-slate-500 mt-0.5">
+          <h1 className="page-title">Classement des conseillers</h1>
+          <p className="page-subtitle">
             {sort === "contrats"
               ? "Classé par contrats signés"
               : `Classé par taux global (${TAUX_GLOBAL_FORMULE.toLowerCase()})`}
@@ -103,7 +103,7 @@ export default function ClassementPage() {
                   <tr key={agent.id} className={`hover:bg-slate-50 ${i === 0 ? "bg-amber-50/40" : ""}`}>
                     <td className="table-td text-center">
                       {i < 3
-                        ? <span className="text-lg">{medals[i]}</span>
+                        ? <RankMedal rank={(i + 1) as 1 | 2 | 3} />
                         : <span className="text-sm text-slate-400">{i+1}</span>}
                     </td>
                     <td className="table-td">

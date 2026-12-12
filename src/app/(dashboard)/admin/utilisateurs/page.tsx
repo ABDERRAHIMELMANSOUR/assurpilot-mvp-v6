@@ -38,10 +38,10 @@ export default function UtilisateursPage() {
   ];
 
   return (
-    <div className="p-6 max-w-4xl mx-auto">
+    <div className="p-4 sm:p-6 lg:p-8 max-w-4xl mx-auto">
       <div className="mb-6">
-        <h1 className="text-xl font-semibold text-slate-900">Utilisateurs</h1>
-        <p className="text-sm text-slate-500 mt-0.5">
+        <h1 className="page-title">Utilisateurs</h1>
+        <p className="page-subtitle">
           {loading ? "Chargement..." : `${actifs.length} utilisateurs actifs sur la plateforme`}
         </p>
       </div>

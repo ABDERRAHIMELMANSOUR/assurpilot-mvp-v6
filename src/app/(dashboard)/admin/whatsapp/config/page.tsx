@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { fetchJson, errorMessage } from "@/lib/fetchJson";
 import WhatsAppAzzurCard from "@/components/ui/WhatsAppAzzurCard";
+import WhatsAppWelcomeCard from "@/components/ui/WhatsAppWelcomeCard";
 
 type Num = { slot: string; pole: string | null; label: string; displayNumber: string; phoneNumberId: string; wabaId: string; configured: boolean };
 type Config = {
@@ -70,10 +71,10 @@ export default function WhatsAppConfigPage() {
   }
 
   return (
-    <div className="p-6 max-w-5xl mx-auto space-y-5">
+    <div className="p-4 sm:p-6 lg:p-8 max-w-5xl mx-auto space-y-5">
       <div>
-        <h1 className="text-xl font-semibold text-slate-900">Configuration WhatsApp</h1>
-        <p className="text-sm text-slate-500 mt-0.5">
+        <h1 className="page-title">Configuration WhatsApp</h1>
+        <p className="page-subtitle">
           WhatsApp Cloud API · numéro d&apos;envoi, webhook Meta et variables d&apos;environnement.
         </p>
       </div>
@@ -166,6 +167,8 @@ export default function WhatsAppConfigPage() {
           </div>
 
           <WhatsAppAzzurCard />
+
+          <WhatsAppWelcomeCard />
 
           <div className="card p-5">
             <h2 className="font-semibold mb-3">Historique des bascules</h2>

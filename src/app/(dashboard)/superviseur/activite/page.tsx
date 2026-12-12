@@ -41,10 +41,10 @@ export default function CoachActivitePage() {
   useEffect(() => { load(); }, [load]);
 
   return (
-    <div className="p-6 max-w-3xl mx-auto">
+    <div className="p-4 sm:p-6 lg:p-8 max-w-3xl mx-auto">
       <div className="mb-6">
-        <h1 className="text-xl font-semibold text-slate-900">Activité de l'équipe</h1>
-        <p className="text-sm text-slate-500 mt-0.5">Dernières connexions de vos conseillers</p>
+        <h1 className="page-title">Activité de l'équipe</h1>
+        <p className="page-subtitle">Dernières connexions de vos conseillers</p>
       </div>
 
       {loading ? (
@@ -84,7 +84,7 @@ export default function CoachActivitePage() {
                   </div>
                   {open && (
                     <div className="px-5 pb-4 bg-slate-50 border-t border-slate-100">
-                      <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider mt-3 mb-2">
+                      <p className="text-sm font-semibold text-ink mt-3 mb-2">
                         Connexions récentes
                       </p>
                       {u.loginLogs.length === 0

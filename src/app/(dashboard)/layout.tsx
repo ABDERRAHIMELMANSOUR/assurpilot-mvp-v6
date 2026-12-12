@@ -13,9 +13,10 @@ export default async function DashboardLayout({ children }: { children: React.Re
   return (
     // The provider wraps the sidebar too: it raises the admin's coach-action alerts.
     <ToastProvider>
-      <div className="flex min-h-screen bg-slate-50">
+      {/* Column on small screens (top bar + drawer), row from lg up. */}
+      <div className="flex flex-col lg:flex-row min-h-screen bg-[var(--app-bg)]">
         <Sidebar />
-        <main className="flex-1 overflow-auto">{children}</main>
+        <main className="flex-1 min-w-0 overflow-auto">{children}</main>
       </div>
       {/* New client messages on WhatsApp: sound, side pop-up, browser notification. */}
       <WhatsAppNotifier />
