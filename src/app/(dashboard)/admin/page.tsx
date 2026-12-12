@@ -7,6 +7,7 @@ import StatsSection from "@/components/ui/StatsSection";
 import Link from "next/link";
 import { errorMessage } from "@/lib/fetchJson";
 import { TAUX_GLOBAL_FORMULE, formatTaux, tauxGlobal } from "@/lib/rates";
+import { RankMedal } from "@/components/ui/UiIcon";
 
 const EMPTY: DateFilterState = { period: "month", dateFrom: "", dateTo: "" };
 
@@ -45,7 +46,6 @@ export default function AdminPage() {
   const taux = stats ? stats.tauxGlobal ?? tauxGlobal(stats.totalContrats ?? 0, stats.totalProspects ?? stats.totalAppels ?? 0) : 0;
   // The bars of the ranking are scaled on the best rate shown, so small rates stay readable.
   const bestTaux = Math.max(0, ...((stats?.leaderboard ?? []) as any[]).slice(0, 5).map((a) => a.tauxGlobal ?? a.tauxConversion ?? 0));
-  const medals = ["🥇", "🥈", "🥉"];
 
   // Spells out what the snapshot covers, so a filtered section is never
   // mistaken for the whole platform.
@@ -138,7 +138,7 @@ export default function AdminPage() {
                 return (
                   <div key={agent.id} className="px-5 py-3 flex items-center gap-4">
                     <span className="w-6 text-center text-base">
-                      {i < 3 ? medals[i] : <span className="text-sm text-slate-300">{i+1}</span>}
+                      {i < 3 ? <RankMedal rank={(i + 1) as 1 | 2 | 3} /> : <span className="text-sm text-slate-300">{i+1}</span>}
                     </span>
                     <div className="w-8 h-8 rounded-full bg-brand-50 flex items-center justify-center text-xs font-semibold text-brand-700 flex-shrink-0">
                       {agent.prenom[0]}{agent.nom[0]}

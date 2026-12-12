@@ -238,7 +238,7 @@ export default function ProfilPage() {
         )}
         {success && (
           <div className="bg-green-50 border border-green-200 rounded-xl px-4 py-3 text-sm text-emerald-700">
-            ✅ {success}
+            {success}
           </div>
         )}
 

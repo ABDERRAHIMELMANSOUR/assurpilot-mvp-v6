@@ -8,6 +8,7 @@
 //                         Ogg in Firefox, MP4 in Safari; the server makes WebM a voice note);
 //   - PendingFile       : the file about to be sent, with its preview.
 import { useEffect, useRef, useState } from "react";
+import UiIcon from "@/components/ui/UiIcon";
 
 export const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
 const MAX_SIDE = 2560;
@@ -126,8 +127,8 @@ export function VoiceRecorder({ disabled, onRecorded, onError }: { disabled: boo
     );
   }
   return (
-    <button type="button" className="btn btn-secondary" disabled={disabled} onClick={() => void start()} title="Enregistrer un message vocal">
-      🎤
+    <button type="button" className="btn btn-secondary" disabled={disabled} onClick={() => void start()} title="Enregistrer un message vocal" aria-label="Enregistrer un message vocal">
+      <UiIcon name="mic" />
     </button>
   );
 }
@@ -147,7 +148,7 @@ export function PendingFile({ file, onRemove }: { file: File; onRemove: () => vo
       {/* eslint-disable-next-line @next/next/no-img-element -- local preview */}
       {isImage && url && <img src={url} alt="Aperçu" className="h-16 w-16 rounded object-cover bg-white" />}
       {isAudio && url && <audio controls src={url} className="h-9 w-56" />}
-      {!isImage && !isAudio && <span className="text-2xl">📎</span>}
+      {!isImage && !isAudio && <span className="text-slate-500"><UiIcon name="paperclip" className="w-7 h-7" /></span>}
       <div className="min-w-0 flex-1">
         <p className="text-sm text-slate-800 truncate">{isAudio ? "Message vocal" : file.name}</p>
         <p className="text-[11px] text-slate-500">{formatSize(file.size)}</p>

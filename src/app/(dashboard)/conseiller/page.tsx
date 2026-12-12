@@ -55,7 +55,7 @@ export default function ConseillerPage() {
     <div className="p-4 sm:p-6 lg:p-8 max-w-6xl mx-auto">
       <div className="mb-6 flex items-start justify-between flex-wrap gap-4">
         <div>
-          <h1 className="page-title">Bonjour, {user?.name?.split(" ")[0]} 👋</h1>
+          <h1 className="page-title">Bonjour, {user?.name?.split(" ")[0]}</h1>
           <p className="page-subtitle">
             {new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })}
           </p>

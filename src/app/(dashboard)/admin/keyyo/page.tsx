@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import KeyyoWebhookCard from "@/components/ui/KeyyoWebhookCard";
+import UiIcon from "@/components/ui/UiIcon";
 
 const DISTRIBUTION_MODES = [
   { value: "ROUND_ROBIN",  label: "Tourniquet (Round Robin)", desc: "Les appels sont distribués équitablement entre tous les conseillers disponibles" },
@@ -289,7 +290,7 @@ export default function KeyyoConfigPage() {
               : "bg-rose-50 border-rose-200 text-red-800"
           }`}>
             <p className="font-medium mb-0.5">
-              {config.lastTestSuccess ? "✅ Dernier test réussi" : "❌ Dernier test échoué"}
+              <span className="inline-flex items-center gap-1.5"><UiIcon name={config.lastTestSuccess ? "checkCircle" : "xCircle"} />{config.lastTestSuccess ? "Dernier test réussi" : "Dernier test échoué"}</span>
             </p>
             <p className={`text-xs ${config.lastTestSuccess ? "text-emerald-600" : "text-rose-600"}`}>
               {config.lastTestMessage}
@@ -308,7 +309,7 @@ export default function KeyyoConfigPage() {
 
         {saved && (
           <div className="bg-green-50 border border-green-200 rounded-xl px-4 py-3 text-sm text-emerald-700">
-            ✅ Configuration sauvegardée avec succès.
+            Configuration sauvegardée avec succès.
           </div>
         )}
 
@@ -320,7 +321,7 @@ export default function KeyyoConfigPage() {
             disabled={testing || saving}
             className="btn btn-secondary"
           >
-            {testing ? "Test en cours..." : "🔌 Tester la connexion"}
+            {testing ? "Test en cours..." : <><UiIcon name="plug" />Tester la connexion</>}
           </button>
           <button
             type="submit"

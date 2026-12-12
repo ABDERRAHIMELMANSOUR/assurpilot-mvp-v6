@@ -13,6 +13,7 @@ import { useSession } from "next-auth/react";
 import {
   NEW_MESSAGES_EVENT, OPEN_EVENT, firstTimeSeen, isOpenAndVisible, playChime, soundEnabled, unlockAudio, useWhatsAppSound,
 } from "@/lib/whatsapp/notify";
+import UiIcon from "@/components/ui/UiIcon";
 
 type Item = { messageId: string; conversationId: string; client: string; text: string; at: string; unassigned: boolean };
 
@@ -136,7 +137,7 @@ export default function WhatsAppNotifier() {
           </button>
           <div className="flex items-center justify-between border-t border-slate-100 px-3.5 py-1 text-xs text-slate-500">
             <button type="button" onClick={() => setSound(!sound)} className="hover:text-slate-800" aria-pressed={sound}>
-              {sound ? "🔔 Son activé" : "🔕 Son coupé"}
+              <span className="inline-flex items-center gap-1"><UiIcon name={sound ? "bell" : "bellOff"} className="w-3.5 h-3.5" />{sound ? "Son activé" : "Son coupé"}</span>
             </button>
             <button type="button" onClick={() => setToasts((t) => t.filter((x) => x.messageId !== m.messageId))} className="hover:text-slate-800" aria-label="Fermer">
               Fermer
@@ -163,10 +164,10 @@ export function WhatsAppAlertSettings() {
     <div className="mb-1">
       <button type="button" className={cls} onClick={() => { unlockAudio(); setSound(!sound); if (!sound) playChime(); }} aria-pressed={sound}
         title="Son joué à chaque nouveau message WhatsApp d'un client">
-        {sound ? "🔔 Son WhatsApp activé" : "🔕 Son WhatsApp coupé"}
+        <UiIcon name={sound ? "bell" : "bellOff"} className="w-3.5 h-3.5" />{sound ? "Son WhatsApp activé" : "Son WhatsApp coupé"}
       </button>
       {perm === "default" && (
-        <button type="button" className={cls} onClick={() => void askPermission()}>🖥️ Activer les notifications du navigateur</button>
+        <button type="button" className={cls} onClick={() => void askPermission()}><UiIcon name="monitor" className="w-3.5 h-3.5" />Activer les notifications du navigateur</button>
       )}
       {perm === "denied" && (
         <p className="px-3 py-1 text-[11px] text-slate-500">Notifications du navigateur bloquées (réglage du site dans le navigateur).</p>
