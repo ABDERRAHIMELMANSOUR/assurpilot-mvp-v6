@@ -152,7 +152,11 @@ export default function LoginPage() {
           break;
         case "TEAM_CODE_CLOSED":
           if (needOtp) backToPassword(); else resetCaptcha();
-          setError("Connexion des conseillers possible uniquement de 08:00 à 18:00 (heure de Paris).");
+          setError("Connexion des conseillers possible uniquement de 09:00 à 18:00 (heure du Maroc), du lundi au samedi.");
+          break;
+        case "TEAM_CODE_CLOSED_DAY":
+          if (needOtp) backToPassword(); else resetCaptcha();
+          setError("Connexion des conseillers fermée aujourd'hui (dimanche ou jour férié).");
           break;
         case "TEAM_CODE_NO_TEAM":
           if (needOtp) backToPassword(); else resetCaptcha();
@@ -230,7 +234,7 @@ export default function LoginPage() {
               <div>
                 <p className="text-sm text-slate-300 mb-3">
                   Saisissez le code d&apos;équipe du jour (6 chiffres), affiché sur le tableau de bord de votre
-                  responsable. Valable de 08:00 à 18:00, heure de Paris.
+                  responsable. Valable du lundi au samedi, de 09:00 à 18:00 (heure du Maroc).
                 </p>
                 <label className="block text-sm font-medium text-slate-300 mb-1.5">Code d&apos;équipe</label>
                 <input type="text" inputMode="numeric" autoComplete="off" autoFocus

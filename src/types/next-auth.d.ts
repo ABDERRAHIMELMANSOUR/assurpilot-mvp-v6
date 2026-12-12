@@ -22,7 +22,7 @@ declare module "next-auth" {
     superviseurId: string | null;
     /** "ok" when the sign-in passed the authenticator code, "none" when the account has no 2FA. */
     tfa?: "none" | "ok";
-    /** Conseillers: end of the day's sign-in window (ms), 18:00 Paris time. */
+    /** Conseillers: end of the day's sign-in window (ms), 18:00 Morocco time. */
     workUntil?: number;
   }
 }
@@ -36,7 +36,7 @@ declare module "next-auth/jwt" {
     tfa?: "none" | "ok";
     /** Sign-in time (ms), compared with the date of the 2FA secret. */
     authAt?: number;
-    /** Conseillers: the session ends at this instant (ms), 18:00 Paris time. */
+    /** Conseillers: the session ends at this instant (ms), 18:00 Morocco time. */
     workUntil?: number;
     /** Set once the session no longer passes the 2FA rules: treated as signed out. */
     revoked?: boolean;

@@ -5,18 +5,22 @@
 // Each responsable (role SUPERVISEUR) has a 6-digit code that changes every day.
 // It is shown on their dashboard (the administrator sees every team's code). A
 // conseiller signs in with email + password, then the code of HIS responsable's
-// team (users.superviseurId), and only between 08:00 and 18:00, Paris time.
+// team (users.superviseurId), and only on working days, 09:00–18:00 Morocco time.
 //
 // The rules, all enforced on the server (src/lib/auth.ts):
-//   - Time zone: Europe/Paris, always, whatever the server's or the browser's
-//     clock zone is (Vercel runs in UTC). Summer/winter time is handled by Intl.
-//   - Outside 08:00–18:00 a conseiller cannot sign in at all, even with a code.
+//   - Time zone: Morocco (Africa/Casablanca, GMT all year since 2026-09-20),
+//     always, whatever the server's or the browser's clock zone is.
+//   - Working days: Monday to Saturday. Closed on Sundays and on French public
+//     holidays (jours fériés légaux, see frenchHoliday below), judged on the
+//     Morocco calendar day.
+//   - Outside 09:00–18:00 on a working day a conseiller cannot sign in at all,
+//     even with a code.
 //   - The code is derived from a server secret, the responsable's id and the
-//     Paris date (HMAC-SHA256): nothing to store, a new code each day, and the
+//     Morocco date (HMAC-SHA256): nothing to store, a new code each day, and the
 //     code of one team never opens another team's accounts.
 //   - 5 wrong codes in a row lock the account's code step for 15 minutes;
 //     each failure and lock is journaled in two_factor_log.
-//   - A conseiller's session ends at 18:00 Paris time (the JWT carries the end
+//   - A conseiller's session ends at 18:00 Morocco time (the JWT carries the end
 //     of the window; checked on every request).
 //   - A conseiller without an active responsable cannot sign in (an administrator
 //     must attach them to a team first).
@@ -29,8 +33,8 @@ import { createHmac, timingSafeEqual } from "crypto";
 import { prisma } from "@/lib/prisma";
 import { logTwoFactor } from "@/lib/twoFactor";
 
-export const TEAM_CODE_TIMEZONE = "Europe/Paris";
-export const OPEN_HOUR = 8;
+export const TEAM_CODE_TIMEZONE = "Africa/Casablanca";
+export const OPEN_HOUR = 9;
 export const CLOSE_HOUR = 18;
 export const MAX_FAILED_TEAM_CODES = 5;
 export const TEAM_CODE_LOCK_MINUTES = 15;
@@ -41,59 +45,123 @@ export function teamCodeEnabled(): boolean {
 }
 
 // ---------------------------------------------------------------------------
-// Paris clock
+// Morocco clock
+//
+// Morocco has been on plain GMT (UTC+0) all year since 2026-09-20: no more
+// GMT+1 and no more Ramadan switch. The offset is a fixed number instead of the
+// runtime's time-zone database, because Node builds with tz data older than
+// 2026 still apply GMT+1 to Africa/Casablanca and would shift the window by an
+// hour. If Morocco changes its clock again, set TEAM_CODE_UTC_OFFSET_MINUTES
+// (e.g. 60 for GMT+1) in the environment and redeploy: no code change needed.
 
-type ParisParts = { year: number; month: number; day: number; hour: number; minute: number; second: number };
-
-const parisFormat = new Intl.DateTimeFormat("en-GB", {
-  timeZone: TEAM_CODE_TIMEZONE,
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-  hour: "2-digit",
-  minute: "2-digit",
-  second: "2-digit",
-  hourCycle: "h23",
-});
-
-export function parisParts(at: Date): ParisParts {
-  const get = (type: string) => Number(parisFormat.formatToParts(at).find((p) => p.type === type)?.value ?? 0);
-  return { year: get("year"), month: get("month"), day: get("day"), hour: get("hour"), minute: get("minute"), second: get("second") };
+function offsetMs(): number {
+  const raw = Number((process.env.TEAM_CODE_UTC_OFFSET_MINUTES ?? "").trim() || "0");
+  return (Number.isFinite(raw) && Math.abs(raw) <= 14 * 60 ? raw : 0) * 60_000;
 }
 
-/** "2026-12-12": the Paris calendar day of `at`. */
-export function parisDay(at: Date): string {
-  const p = parisParts(at);
+type ZoneParts = { year: number; month: number; day: number; hour: number; minute: number };
+
+export function zoneParts(at: Date): ZoneParts {
+  const t = new Date(at.getTime() + offsetMs());
+  return { year: t.getUTCFullYear(), month: t.getUTCMonth() + 1, day: t.getUTCDate(), hour: t.getUTCHours(), minute: t.getUTCMinutes() };
+}
+
+/** "2026-12-12": the Morocco calendar day of `at`. */
+export function zoneDay(at: Date): string {
+  const p = zoneParts(at);
   return `${p.year}-${String(p.month).padStart(2, "0")}-${String(p.day).padStart(2, "0")}`;
 }
 
-/** The UTC instant of `hour`:00 Paris time on the Paris day of `at`. */
-export function parisTimeOn(at: Date, hour: number): Date {
-  const p = parisParts(at);
-  // Offset of Paris from UTC at `at` (+1 h in winter, +2 h in summer). Clock
-  // changes happen at 02:00/03:00, never between 08:00 and 18:00.
-  const wallAsUtc = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second);
-  const offset = wallAsUtc - Math.floor(at.getTime() / 1000) * 1000;
-  return new Date(Date.UTC(p.year, p.month - 1, p.day, hour, 0, 0) - offset);
+/** The UTC instant of `hour`:00 Morocco time on the Morocco day of `at`. */
+export function zoneTimeOn(at: Date, hour: number): Date {
+  const p = zoneParts(at);
+  return new Date(Date.UTC(p.year, p.month - 1, p.day, hour, 0, 0) - offsetMs());
+}
+
+// ---------------------------------------------------------------------------
+// Working days
+
+/** Easter Sunday (Gregorian), as [month, day]. Anonymous Gregorian algorithm. */
+function easter(year: number): [number, number] {
+  const a = year % 19;
+  const b = Math.floor(year / 100);
+  const c = year % 100;
+  const d = Math.floor(b / 4);
+  const e = b % 4;
+  const f = Math.floor((b + 8) / 25);
+  const g = Math.floor((b - f + 1) / 3);
+  const h = (19 * a + b - d - g + 15) % 30;
+  const i = Math.floor(c / 4);
+  const k = c % 4;
+  const l = (32 + 2 * e + 2 * i - h - k) % 7;
+  const m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const month = Math.floor((h + l - 7 * m + 114) / 31);
+  const day = ((h + l - 7 * m + 114) % 31) + 1;
+  return [month, day];
+}
+
+function isoDay(y: number, m: number, d: number): string {
+  return `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+}
+
+/** The 11 French public holidays (jours fériés légaux, Code du travail L3133-1) of `year`. */
+export function frenchHolidays(year: number): Map<string, string> {
+  const [em, ed] = easter(year);
+  const easterUtc = Date.UTC(year, em - 1, ed);
+  const plus = (days: number) => {
+    const t = new Date(easterUtc + days * 86_400_000);
+    return isoDay(t.getUTCFullYear(), t.getUTCMonth() + 1, t.getUTCDate());
+  };
+  return new Map([
+    [isoDay(year, 1, 1), "Jour de l'an"],
+    [plus(1), "Lundi de Pâques"],
+    [isoDay(year, 5, 1), "Fête du Travail"],
+    [isoDay(year, 5, 8), "Victoire 1945"],
+    [plus(39), "Ascension"],
+    [plus(50), "Lundi de Pentecôte"],
+    [isoDay(year, 7, 14), "Fête nationale"],
+    [isoDay(year, 8, 15), "Assomption"],
+    [isoDay(year, 11, 1), "Toussaint"],
+    [isoDay(year, 11, 11), "Armistice 1918"],
+    [isoDay(year, 12, 25), "Noël"],
+  ]);
+}
+
+/** The name of the French public holiday on `day` ("2026-12-25"), or null. */
+export function frenchHoliday(day: string): string | null {
+  return frenchHolidays(Number(day.slice(0, 4))).get(day) ?? null;
+}
+
+/** Why `day` is not a working day ("Dimanche", a holiday's name), or null when it is one. */
+export function closedReason(day: string): string | null {
+  const [y, m, d] = day.split("-").map(Number);
+  if (new Date(Date.UTC(y, m - 1, d)).getUTCDay() === 0) return "Dimanche";
+  const holiday = frenchHoliday(day);
+  return holiday ? `Jour férié : ${holiday}` : null;
 }
 
 export type TeamCodeWindow = {
   timeZone: string;
   day: string;
   open: boolean;
+  /** Set when the whole day is closed (Sunday, French public holiday). */
+  closedDay: string | null;
   opensAt: string;
   closesAt: string;
 };
 
 /** Whether conseillers may sign in at `at`, with today's opening and closing instants. */
 export function teamCodeWindow(at = new Date()): TeamCodeWindow {
-  const opensAt = parisTimeOn(at, OPEN_HOUR);
-  const closesAt = parisTimeOn(at, CLOSE_HOUR);
+  const opensAt = zoneTimeOn(at, OPEN_HOUR);
+  const closesAt = zoneTimeOn(at, CLOSE_HOUR);
   const t = at.getTime();
+  const day = zoneDay(at);
+  const closedDay = closedReason(day);
   return {
     timeZone: TEAM_CODE_TIMEZONE,
-    day: parisDay(at),
-    open: t >= opensAt.getTime() && t < closesAt.getTime(),
+    day,
+    open: !closedDay && t >= opensAt.getTime() && t < closesAt.getTime(),
+    closedDay,
     opensAt: opensAt.toISOString(),
     closesAt: closesAt.toISOString(),
   };
@@ -106,7 +174,7 @@ function codeKey(): string {
   return `assurpilot-team-code:v1:${process.env.TEAM_CODE_SECRET || process.env.NEXTAUTH_SECRET || ""}`;
 }
 
-/** The 6-digit code of the team of responsable `superviseurId` for Paris day `day`. */
+/** The 6-digit code of the team of responsable `superviseurId` for day `day`. */
 export function teamCodeFor(superviseurId: string, day: string): string {
   const mac = createHmac("sha256", codeKey()).update(`${superviseurId}|${day}`).digest();
   // Dynamic truncation, as in HOTP (RFC 4226).
@@ -198,6 +266,7 @@ export type TeamCodeErrorCode =
   | "TEAM_CODE_INVALID"
   | "TEAM_CODE_LOCKED"
   | "TEAM_CODE_CLOSED"
+  | "TEAM_CODE_CLOSED_DAY"
   | "TEAM_CODE_NO_TEAM";
 
 /** Thrown from `authorize`; NextAuth hands the message back to `signIn()` as `error`. */
@@ -210,7 +279,7 @@ export class TeamCodeError extends Error {
 
 /**
  * The code step of a conseiller's sign-in, called once the password is known to
- * be right. Returns the instant the session must end (18:00 Paris today), or
+ * be right. Returns the instant the session must end (18:00 Morocco today), or
  * null when the rule does not apply (other roles, or the emergency switch).
  */
 export async function checkTeamCode(
@@ -222,6 +291,7 @@ export async function checkTeamCode(
   if (user.role !== "CONSEILLER" || !teamCodeEnabled()) return null;
 
   const window = teamCodeWindow(now);
+  if (window.closedDay) throw new TeamCodeError("TEAM_CODE_CLOSED_DAY");
   if (!window.open) throw new TeamCodeError("TEAM_CODE_CLOSED");
 
   if (!user.superviseurId) throw new TeamCodeError("TEAM_CODE_NO_TEAM");

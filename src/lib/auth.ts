@@ -151,7 +151,7 @@ export const authOptions: NextAuthOptions = {
             throw new LoginStepError("CAPTCHA_FAILED");
           }
 
-          // Conseillers: today's team code, 08:00–18:00 Paris time only. Same
+          // Conseillers: today's team code, Mon–Sat 09:00–18:00 Morocco time, no French holidays. Same
           // ticket mechanism as the authenticator code below.
           let workUntil: Date | null;
           try {
@@ -242,7 +242,7 @@ export const authOptions: NextAuthOptions = {
       // it) for the account after this sign-in: the session callback then hands
       // back an empty session, which getServerSession treats as signed out.
       if (!(await sessionPassesTwoFactor(token))) token.revoked = true;
-      // A conseiller's session ends with the day's window (18:00 Paris time).
+      // A conseiller's session ends with the day's window (18:00 Morocco time).
       if (!sessionWithinTeamWindow(token)) token.revoked = true;
       return token;
     },

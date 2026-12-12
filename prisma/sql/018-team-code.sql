@@ -19,3 +19,4 @@ $team_code$;
 -- Emergency: lift a conseiller's lock by hand
 --   UPDATE public.team_code_guard SET "failedCount" = 0, "lockedUntil" = NULL WHERE "userId" = '<id>';
 -- Emergency: turn the whole rule off -> set TEAM_CODE_DISABLED=1 in Vercel and redeploy.
+-- Morocco clock offset (default 0 = GMT): TEAM_CODE_UTC_OFFSET_MINUTES.

@@ -1,14 +1,14 @@
 "use client";
 // Code d'équipe du jour, on the responsable's dashboard (their team) and on the
 // administrator's (every team). The conseillers type it after their password,
-// between 08:00 and 18:00 Paris time. See src/lib/teamCode.ts.
+// Monday to Saturday 09:00–18:00 Morocco time, except French public holidays. See src/lib/teamCode.ts.
 import { useCallback, useEffect, useState } from "react";
 import { errorMessage, fetchJson } from "@/lib/fetchJson";
 import { usePolling } from "@/lib/usePolling";
 
 type View = {
   enabled: boolean;
-  window: { timeZone: string; day: string; open: boolean; opensAt: string; closesAt: string };
+  window: { timeZone: string; day: string; open: boolean; closedDay: string | null; opensAt: string; closesAt: string };
   teams: Array<{ superviseurId: string; name: string; teamName: string | null; members: number; code: string }>;
 };
 
@@ -50,9 +50,11 @@ export default function TeamCodeCard({ admin = false }: { admin?: boolean }) {
 
   const status = !view.enabled
     ? { text: "Désactivé : les conseillers se connectent avec le mot de passe seul", cls: "bg-slate-100 text-slate-600" }
-    : view.window.open
-      ? { text: "Connexions ouvertes jusqu'à 18:00 (heure de Paris)", cls: "bg-emerald-50 text-emerald-700" }
-      : { text: "Connexions fermées : ouvertes de 08:00 à 18:00 (heure de Paris)", cls: "bg-amber-50 text-amber-700" };
+    : view.window.closedDay
+      ? { text: `Connexions fermées aujourd'hui (${view.window.closedDay})`, cls: "bg-amber-50 text-amber-700" }
+      : view.window.open
+        ? { text: "Connexions ouvertes jusqu'à 18:00 (heure du Maroc)", cls: "bg-emerald-50 text-emerald-700" }
+        : { text: "Connexions fermées : ouvertes de 09:00 à 18:00 (heure du Maroc), du lundi au samedi", cls: "bg-amber-50 text-amber-700" };
 
   return (
     <div className="mb-6 rounded-xl border border-slate-200 bg-white shadow-sm">
