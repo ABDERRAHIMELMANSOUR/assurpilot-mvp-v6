@@ -128,10 +128,10 @@ export default function DoubleAuthentificationPage() {
   const activeCount = users.filter((u) => u.status !== "OFF").length;
 
   return (
-    <div className="p-6 max-w-6xl mx-auto space-y-6">
+    <div className="p-4 sm:p-6 lg:p-8 max-w-6xl mx-auto space-y-6">
       <div>
-        <h1 className="text-xl font-semibold text-slate-900">Double authentification</h1>
-        <p className="text-sm text-slate-500 mt-0.5">
+        <h1 className="page-title">Double authentification</h1>
+        <p className="page-subtitle">
           Pour les comptes choisis ici, un code à 6 chiffres d&apos;une application d&apos;authentification
           (Google Authenticator, Microsoft Authenticator…) est demandé à chaque connexion, après le mot de passe.
           À l&apos;activation, faites scanner le QR code par la personne. Ses sessions déjà ouvertes sont fermées.
@@ -247,7 +247,7 @@ export default function DoubleAuthentificationPage() {
       </div>
 
       {shown && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4" onClick={() => setShown(null)}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-navy-950/50 backdrop-blur-[2px] animate-fade-rise" onClick={() => setShown(null)}>
           <div className="card w-full max-w-md p-6 space-y-4" onClick={(e) => e.stopPropagation()}>
             <div>
               <h2 className="text-base font-semibold text-slate-900">

@@ -565,11 +565,11 @@ export default function WhatsAppInbox({ mode }: { mode: Mode }) {
   const title = mode === "conseiller" ? "Mes conversations WhatsApp" : mode === "coach" ? "WhatsApp de l'équipe" : "Toutes les conversations WhatsApp";
 
   return (
-    <div className="p-6 max-w-7xl mx-auto">
+    <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto">
       <div className="mb-4 flex items-start justify-between flex-wrap gap-3">
         <div>
-          <h1 className="text-xl font-semibold text-slate-900">{title}</h1>
-          <p className="text-sm text-slate-500 mt-0.5">
+          <h1 className="page-title">{title}</h1>
+          <p className="page-subtitle">
             {rows.length} conversation{rows.length > 1 ? "s" : ""}
           </p>
         </div>

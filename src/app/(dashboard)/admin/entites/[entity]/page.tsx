@@ -119,11 +119,11 @@ export default function EntityWorkspacePage({ params }: { params: { entity: stri
   const totalAttempts = calls.reduce((sum, c) => sum + (c.attemptCount ?? 1), 0);
 
   return (
-    <div className="p-6 max-w-6xl mx-auto">
-      <div className="mb-5 flex items-start justify-between flex-wrap gap-3">
+    <div className="p-4 sm:p-6 lg:p-8 max-w-6xl mx-auto">
+      <div className="mb-6 flex items-start justify-between flex-wrap gap-4">
         <div>
-          <h1 className="text-xl font-semibold text-slate-900">Équipe {entity}</h1>
-          <p className="text-sm text-slate-500 mt-0.5">
+          <h1 className="page-title">Équipe {entity}</h1>
+          <p className="page-subtitle">
             {coaches.length} coach{coaches.length > 1 ? "s" : ""} ·{" "}
             {conseillers.length} conseiller{conseillers.length > 1 ? "s" : ""} ·{" "}
             {grouped

@@ -95,7 +95,7 @@ export default function KeyyoConfigPage() {
 
   if (loading) {
     return (
-      <div className="p-6 max-w-3xl mx-auto animate-pulse">
+      <div className="p-4 sm:p-6 lg:p-8 max-w-3xl mx-auto animate-pulse">
         <div className="h-8 bg-slate-100 rounded w-1/3 mb-6" />
         <div className="h-64 bg-slate-100 rounded-xl" />
       </div>
@@ -103,10 +103,10 @@ export default function KeyyoConfigPage() {
   }
 
   return (
-    <div className="p-6 max-w-3xl mx-auto">
+    <div className="p-4 sm:p-6 lg:p-8 max-w-3xl mx-auto">
       <div className="mb-6">
-        <h1 className="text-xl font-semibold text-slate-900">Configuration Keyyo</h1>
-        <p className="text-sm text-slate-500 mt-0.5">
+        <h1 className="page-title">Configuration Keyyo</h1>
+        <p className="page-subtitle">
           Paramètres de l'intégration VoIP pour la réception des appels entrants
         </p>
       </div>

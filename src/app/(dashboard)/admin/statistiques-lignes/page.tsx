@@ -124,10 +124,10 @@ export default function StatistiquesLignesPage() {
   const net = view === "net";
 
   return (
-    <div className="p-6 max-w-6xl mx-auto">
+    <div className="p-4 sm:p-6 lg:p-8 max-w-6xl mx-auto">
       <div className="mb-5">
-        <h1 className="text-xl font-semibold text-slate-900">Statistiques des lignes</h1>
-        <p className="text-sm text-slate-500 mt-0.5">
+        <h1 className="page-title">Statistiques des lignes</h1>
+        <p className="page-subtitle">
           Appels répondus, par ligne standard d&apos;arrivée et par entité du conseiller qui a décroché.
         </p>
       </div>

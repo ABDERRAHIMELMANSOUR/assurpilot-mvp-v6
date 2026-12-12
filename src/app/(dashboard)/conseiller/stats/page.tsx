@@ -21,11 +21,11 @@ export default function ConseillerStatsPage() {
   useEffect(() => { fetchStats(); }, [fetchStats]);
 
   return (
-    <div className="p-6 max-w-3xl mx-auto">
-      <div className="mb-5 flex items-start justify-between flex-wrap gap-3">
+    <div className="p-4 sm:p-6 lg:p-8 max-w-3xl mx-auto">
+      <div className="mb-6 flex items-start justify-between flex-wrap gap-4">
         <div>
-          <h1 className="text-xl font-semibold text-slate-900">Mes statistiques</h1>
-          <p className="text-sm text-slate-500 mt-0.5">Votre performance sur la période sélectionnée</p>
+          <h1 className="page-title">Mes statistiques</h1>
+          <p className="page-subtitle">Votre performance sur la période sélectionnée</p>
         </div>
         <DateFilter value={filter} onChange={setFilter} />
       </div>

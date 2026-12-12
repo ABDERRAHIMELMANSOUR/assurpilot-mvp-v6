@@ -328,11 +328,11 @@ export default function DemandesRoutagePage() {
   const ageSeconds = lastSyncMs ? Math.max(0, Math.round((nowMs - lastSyncMs) / 1000)) : null;
 
   return (
-    <div className="p-6 max-w-7xl mx-auto">
-      <div className="mb-5 flex items-start justify-between flex-wrap gap-3">
+    <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto">
+      <div className="mb-6 flex items-start justify-between flex-wrap gap-4">
         <div>
-          <h1 className="text-xl font-semibold text-slate-900">Demandes de routage</h1>
-          <p className="text-sm text-slate-500 mt-0.5">
+          <h1 className="page-title">Demandes de routage</h1>
+          <p className="page-subtitle">
             Réglages d&apos;appels demandés par les coachs, et ce qui reste à faire sur le standard (Keyyo / PBX)
           </p>
         </div>

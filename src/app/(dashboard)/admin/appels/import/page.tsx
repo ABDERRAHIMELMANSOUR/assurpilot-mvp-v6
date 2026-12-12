@@ -134,13 +134,13 @@ export default function ImportAppelsPage() {
   const validExt = ext === "xlsx" || ext === "csv" || ext === "xls";
 
   return (
-    <div className="p-6 max-w-5xl mx-auto">
+    <div className="p-4 sm:p-6 lg:p-8 max-w-5xl mx-auto">
       {/* Header */}
       <div className="mb-6 flex items-center gap-3">
         <Link href="/admin/appels" className="btn btn-secondary text-xs py-1 px-2.5">← Retour</Link>
         <div>
-          <h1 className="text-xl font-semibold text-slate-900">Import d'appels</h1>
-          <p className="text-sm text-slate-500 mt-0.5">
+          <h1 className="page-title">Import d'appels</h1>
+          <p className="page-subtitle">
             Importez un fichier Excel ou CSV exporté depuis Keyyo ou votre opérateur VoIP
           </p>
         </div>

@@ -24,17 +24,201 @@ function useHistoryAccess(enabled: boolean): boolean {
   return granted;
 }
 
-function NavLink({ href, label, badge = 0 }: { href: string; label: string; badge?: number }) {
-  const pathname = usePathname();
-  const active   = pathname === href;
+/* ── Icons ──────────────────────────────────────────────────────────────── */
+// 24×24 outline paths (Heroicons style), drawn at 18px in the menu.
+const ICONS = {
+  phone:    "M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z",
+  chart:    "M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z",
+  home:     "M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6",
+  chat:     "M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z",
+  route:    "M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4",
+  history:  "M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z",
+  users:    "M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z",
+  user:     "M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z",
+  activity: "M13 10V3L4 14h7v7l9-11h-7z",
+  upload:   "M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12",
+  trophy:   "M5 3h14M7 3v4a5 5 0 0010 0V3M5 5H3a3 3 0 003 3M19 5h2a3 3 0 01-3 3M12 12v4m-4 4h8m-6-4h4",
+  building: "M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4",
+  bell:     "M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9",
+  key:      "M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z",
+  shield:   "M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z",
+  list:     "M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01",
+  cog:      "M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065zM15 12a3 3 0 11-6 0 3 3 0 016 0z",
+  plug:     "M13 10V3L4 14h7v7l9-11h-7z",
+  link:     "M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1",
+  heart:    "M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z",
+  car:      "M8 17a2 2 0 11-4 0 2 2 0 014 0zM20 17a2 2 0 11-4 0 2 2 0 014 0zM4 17H3V11l2-5h11l3 5h2v6h-1M8 17h8M5 11h14",
+  crm:      "M10 6H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V8a2 2 0 00-2-2h-5m-4 0V5a2 2 0 114 0v1m-4 0a2 2 0 104 0m-5 8a2 2 0 100-4 2 2 0 000 4zm0 0c1.306 0 2.417.835 2.83 2M9 14a3.001 3.001 0 00-2.83 2M15 11h3m-3 4h2",
+  mail:     "M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z",
+  logout:   "M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1",
+  menu:     "M4 6h16M4 12h16M4 18h16",
+  close:    "M6 18L18 6M6 6l12 12",
+} as const;
+type IconName = keyof typeof ICONS;
+
+function Icon({ name, className = "w-[18px] h-[18px]" }: { name: IconName; className?: string }) {
   return (
-    <Link href={href} className={`nav-link ${active ? "nav-link-active" : ""}`}>
-      <span
-        className={`w-1.5 h-1.5 rounded-full flex-shrink-0 transition-colors ${
-          active ? "bg-brand-400" : "bg-slate-600"
-        }`}
-      />
-      {label}
+    <svg className={`${className} flex-shrink-0`} fill="none" stroke="currentColor" strokeWidth={1.75} viewBox="0 0 24 24" aria-hidden>
+      <path strokeLinecap="round" strokeLinejoin="round" d={ICONS[name]} />
+    </svg>
+  );
+}
+
+/* ── Navigation model ───────────────────────────────────────────────────── */
+/**
+ * The menu is described as data: one list of sections per role. Adding a future
+ * module (CRM, emailing …) is a new item or section here, nothing else.
+ * `soon` items are shown greyed out with a « Bientôt » tag and are not links.
+ */
+type NavItem = { href: string; label: string; icon: IconName; badge?: number; soon?: boolean };
+type NavSection = { title?: string; items: NavItem[] };
+
+/** Upcoming modules, shown to administrators as « Bientôt ». Set to false to hide. */
+const SHOW_UPCOMING_MODULES = true;
+const UPCOMING_MODULES: NavSection = {
+  title: "Relation client",
+  items: [
+    { href: "/crm",      label: "CRM",      icon: "crm",  soon: true },
+    { href: "/emailing", label: "Emailing", icon: "mail", soon: true },
+  ],
+};
+
+function buildNav(role: string, opts: { hasHistory: boolean; routingUnread: number }): NavSection[] {
+  const { hasHistory, routingUnread } = opts;
+  const history: NavItem[] = hasHistory
+    ? [{ href: "/historique", label: "Historique des appels", icon: "history" }]
+    : [];
+  const account: NavSection = {
+    title: "Mon compte",
+    items: [{ href: "/profil", label: "Mon profil", icon: "user" }],
+  };
+
+  if (role === "SUPERVISEUR") {
+    return [
+      {
+        title: "Tableau de bord",
+        items: [
+          { href: "/superviseur",            label: "Vue d'ensemble", icon: "home" },
+          { href: "/superviseur/mes-appels", label: "Mes appels",     icon: "phone" },
+          { href: "/superviseur/appels",     label: "Appels équipe",  icon: "list" },
+          ...history,
+        ],
+      },
+      {
+        title: "WhatsApp",
+        items: [
+          { href: "/superviseur/whatsapp",             label: "WhatsApp équipe",      icon: "chat" },
+          { href: "/superviseur/whatsapp/dispatching", label: "Dispatching WhatsApp", icon: "route" },
+        ],
+      },
+      {
+        title: "Équipe",
+        items: [
+          { href: "/superviseur/equipe",   label: "Mon équipe", icon: "users" },
+          { href: "/superviseur/activite", label: "Activité",   icon: "activity" },
+        ],
+      },
+      account,
+    ];
+  }
+
+  if (role === "ADMINISTRATEUR") {
+    return [
+      {
+        title: "Tableau de bord",
+        items: [
+          { href: "/admin",                      label: "Vue globale",           icon: "home" },
+          { href: "/admin/appels",               label: "Tous les appels",       icon: "phone" },
+          { href: "/historique",                 label: "Historique des appels", icon: "history" },
+          { href: "/admin/appels/import",        label: "Import fichier",        icon: "upload" },
+          { href: "/admin/classement",           label: "Classement",            icon: "trophy" },
+          { href: "/admin/statistiques-lignes",  label: "Statistiques lignes",   icon: "chart" },
+        ],
+      },
+      {
+        title: "WhatsApp",
+        items: [
+          { href: "/admin/whatsapp",             label: "Tous les chats WhatsApp", icon: "chat" },
+          { href: "/admin/whatsapp/dispatching", label: "Dispatching WhatsApp",    icon: "route" },
+        ],
+      },
+      ...(SHOW_UPCOMING_MODULES ? [UPCOMING_MODULES] : []),
+      {
+        // Entity workspaces: each opens a view restricted to that entity's
+        // coaches, conseillers and calls.
+        title: "Entités",
+        items: [
+          { href: "/admin/entites/CPA", label: "Équipe CPA", icon: "building" },
+          { href: "/admin/entites/ALM", label: "Équipe ALM", icon: "building" },
+        ],
+      },
+      {
+        title: "Gestion",
+        items: [
+          { href: "/admin/utilisateurs",            label: "Utilisateurs",            icon: "users" },
+          { href: "/admin/conseillers",             label: "Conseillers",             icon: "user" },
+          { href: "/admin/coachs",                  label: "Coachs",                  icon: "users" },
+          { href: "/admin/demandes-routage",        label: "Demandes de routage",     icon: "bell", badge: routingUnread },
+          { href: "/admin/activite",                label: "Activité",                icon: "activity" },
+          { href: "/admin/historique-acces",        label: "Accès historique",        icon: "key" },
+          { href: "/admin/double-authentification", label: "Double authentification", icon: "shield" },
+        ],
+      },
+      {
+        title: "Configuration",
+        items: [
+          { href: "/admin/resultats",       label: "Résultats d'appel",           icon: "list" },
+          { href: "/admin/keyyo",           label: "Config. Keyyo",               icon: "cog" },
+          { href: "/admin/whatsapp/config", label: "Config. WhatsApp",            icon: "cog" },
+          { href: "/admin/azzur",           label: "Intégration AZZUR (Santé)",   icon: "heart" },
+          { href: "/admin/proassur",        label: "Intégration ProAssur (Auto)", icon: "car" },
+        ],
+      },
+      account,
+    ];
+  }
+
+  // CONSEILLER (default)
+  return [
+    {
+      items: [
+        { href: "/conseiller",          label: "Mes appels",       icon: "phone" },
+        { href: "/conseiller/stats",    label: "Mes statistiques", icon: "chart" },
+        { href: "/conseiller/whatsapp", label: "WhatsApp",         icon: "chat" },
+        ...history,
+      ],
+    },
+    account,
+  ];
+}
+
+/* ── Pieces ─────────────────────────────────────────────────────────────── */
+function NavLink({ item, onNavigate }: { item: NavItem; onNavigate?: () => void }) {
+  const pathname = usePathname();
+  const active   = pathname === item.href;
+  const badge    = item.badge ?? 0;
+
+  if (item.soon) {
+    return (
+      <span className="nav-link nav-link-disabled" aria-disabled title="Module bientôt disponible">
+        <Icon name={item.icon} />
+        <span className="truncate">{item.label}</span>
+        <span className="ml-auto rounded-md border border-white/10 bg-white/[0.04] px-1.5 py-px text-[10px] font-medium text-slate-400">
+          Bientôt
+        </span>
+      </span>
+    );
+  }
+
+  return (
+    <Link
+      href={item.href}
+      onClick={onNavigate}
+      aria-current={active ? "page" : undefined}
+      className={`nav-link ${active ? "nav-link-active" : ""}`}
+    >
+      <Icon name={item.icon} className={`w-[18px] h-[18px] ${active ? "text-brand-400" : ""}`} />
+      <span className="truncate">{item.label}</span>
       {badge > 0 && (
         <span
           className="ml-auto min-w-[20px] h-5 px-1.5 rounded-full bg-amber-400 text-navy-950 text-[11px] font-bold flex items-center justify-center animate-pulse"
@@ -46,10 +230,6 @@ function NavLink({ href, label, badge = 0 }: { href: string; label: string; badg
       )}
     </Link>
   );
-}
-
-function SectionLabel({ label }: { label: string }) {
-  return <p className="nav-section">{label}</p>;
 }
 
 const roleLabel: Record<string, string> = {
@@ -64,6 +244,17 @@ const roleBadgeCls: Record<string, string> = {
   ADMINISTRATEUR: "bg-slate-400/15 text-slate-300 border-slate-400/25",
 };
 
+function Logo() {
+  return (
+    <div className="flex items-center gap-2.5">
+      <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-brand-300 to-brand-600 shadow-glow flex items-center justify-center flex-shrink-0">
+        <Icon name="phone" className="w-4 h-4 text-navy-950" />
+      </div>
+      <span className="text-[15px] font-semibold text-white tracking-tight">AssurPilot</span>
+    </div>
+  );
+}
+
 export default function Sidebar() {
   const { data: session } = useSession();
   const user = session?.user as any;
@@ -73,112 +264,91 @@ export default function Sidebar() {
   // Administrators always have the history; others only once granted.
   const hasHistory = useHistoryAccess(!!user && role !== "ADMINISTRATEUR");
 
+  // Small screens: the menu is a drawer opened from the top bar.
+  const [open, setOpen] = useState(false);
+  const pathname = usePathname();
+  useEffect(() => { setOpen(false); }, [pathname]);
+
+  const sections = buildNav(role, { hasHistory, routingUnread });
+  const initials = user?.name?.split(" ").map((n: string) => n[0]).join("").slice(0, 2).toUpperCase();
+
   return (
-    <aside className="w-60 min-h-screen bg-navy-950 border-r border-white/5 flex flex-col flex-shrink-0">
-      {/* Logo — cyan mark with a soft glow */}
-      <div className="px-4 py-5 border-b border-white/5">
-        <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-brand-400 to-brand-600 shadow-glow flex items-center justify-center flex-shrink-0">
-            <svg className="w-4 h-4 text-navy-950" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" />
-            </svg>
-          </div>
-          <span className="font-semibold text-white tracking-tight">AssurPilot</span>
-        </div>
-      </div>
-
-      {/* Nav */}
-      <nav className="flex-1 px-3 py-3 overflow-y-auto">
-        {role === "CONSEILLER" && (
-          <>
-            <NavLink href="/conseiller"       label="Mes appels" />
-            <NavLink href="/conseiller/stats" label="Mes statistiques" />
-            <NavLink href="/conseiller/whatsapp" label="WhatsApp" />
-            {hasHistory && <NavLink href="/historique" label="Historique des appels" />}
-            <SectionLabel label="Mon compte" />
-            <NavLink href="/profil" label="Mon profil" />
-          </>
-        )}
-
-        {role === "SUPERVISEUR" && (
-          <>
-            <SectionLabel label="Tableau de bord" />
-            <NavLink href="/superviseur"            label="Vue d'ensemble" />
-            <NavLink href="/superviseur/mes-appels" label="Mes appels" />
-            <NavLink href="/superviseur/appels"     label="Appels équipe" />
-            <NavLink href="/superviseur/whatsapp"   label="WhatsApp équipe" />
-            <NavLink href="/superviseur/whatsapp/dispatching" label="Dispatching WhatsApp" />
-            {hasHistory && <NavLink href="/historique" label="Historique des appels" />}
-            <SectionLabel label="Équipe" />
-            <NavLink href="/superviseur/equipe"   label="Mon équipe" />
-            <NavLink href="/superviseur/activite" label="Activité" />
-            <SectionLabel label="Mon compte" />
-            <NavLink href="/profil" label="Mon profil" />
-          </>
-        )}
-
-        {role === "ADMINISTRATEUR" && (
-          <>
-            <SectionLabel label="Tableau de bord" />
-            <NavLink href="/admin"               label="Vue globale" />
-            <NavLink href="/admin/appels"        label="Tous les appels" />
-            <NavLink href="/historique"          label="Historique des appels" />
-            <NavLink href="/admin/whatsapp"      label="Tous les chats WhatsApp" />
-            <NavLink href="/admin/appels/import" label="Import fichier" />
-            <NavLink href="/admin/classement"    label="Classement" />
-            <NavLink href="/admin/statistiques-lignes" label="Statistiques lignes" />
-
-            {/* Entity workspaces: each opens a view restricted to that entity's
-                coaches, conseillers and calls. */}
-            <SectionLabel label="Entités" />
-            <NavLink href="/admin/entites/CPA" label="Équipe CPA" />
-            <NavLink href="/admin/entites/ALM" label="Équipe ALM" />
-
-            <SectionLabel label="Gestion" />
-            <NavLink href="/admin/utilisateurs" label="Utilisateurs" />
-            <NavLink href="/admin/conseillers"  label="Conseillers" />
-            <NavLink href="/admin/coachs"       label="Coachs" />
-            <NavLink href="/admin/demandes-routage" label="Demandes de routage" badge={routingUnread} />
-            <NavLink href="/admin/activite"     label="Activité" />
-            <NavLink href="/admin/historique-acces" label="Accès historique" />
-            <NavLink href="/admin/double-authentification" label="Double authentification" />
-
-            <SectionLabel label="Configuration" />
-            <NavLink href="/admin/resultats" label="Résultats d'appel" />
-            <NavLink href="/admin/keyyo"     label="Config. Keyyo" />
-            <NavLink href="/admin/whatsapp/config" label="Config. WhatsApp" />
-            <NavLink href="/admin/whatsapp/dispatching" label="Dispatching WhatsApp" />
-            <NavLink href="/admin/azzur"     label="Intégration AZZUR (Santé)" />
-            <NavLink href="/admin/proassur"  label="Intégration ProAssur (Auto)" />
-
-            <SectionLabel label="Mon compte" />
-            <NavLink href="/profil" label="Mon profil" />
-          </>
-        )}
-      </nav>
-
-      {/* User info + logout */}
-      <div className="px-3 py-4 border-t border-white/5">
-        <WhatsAppAlertSettings />
-        <div className="flex items-center gap-2.5 px-2 mb-2">
-          <div className="w-8 h-8 rounded-full bg-brand-500/15 border border-brand-500/25 flex items-center justify-center text-xs font-semibold text-brand-300 flex-shrink-0">
-            {user?.name?.split(" ").map((n: string) => n[0]).join("").slice(0,2).toUpperCase()}
-          </div>
-          <div className="min-w-0">
-            <p className="text-xs font-medium text-slate-100 truncate">{user?.name}</p>
-            <span className={`badge text-xs ${roleBadgeCls[role]}`}>{roleLabel[role]}</span>
-          </div>
-        </div>
+    <>
+      {/* Top bar, small screens only */}
+      <div className="lg:hidden fixed inset-x-0 top-0 z-40 h-14 bg-navy-950 border-b border-white/5 flex items-center justify-between px-4">
+        <Logo />
         <button
-          onClick={() => signOut({ callbackUrl: "/login" })}
-          className="w-full flex items-center gap-2 px-3 py-2 text-xs text-slate-400 hover:text-rose-300 hover:bg-rose-500/10 rounded-xl transition-colors"
+          type="button"
+          onClick={() => setOpen(true)}
+          className="relative p-2 -mr-2 rounded-lg text-slate-300 hover:text-white hover:bg-white/10"
+          aria-label="Ouvrir le menu"
         >
-          <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
-          </svg>
-          Déconnexion
+          <Icon name="menu" className="w-5 h-5" />
+          {routingUnread > 0 && <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-amber-400" />}
         </button>
       </div>
-    </aside>
+      {/* Spacer so page content starts below the fixed top bar */}
+      <div className="lg:hidden h-14 w-full flex-shrink-0" aria-hidden />
+
+      {open && (
+        <div className="lg:hidden fixed inset-0 z-40 bg-navy-950/60 backdrop-blur-sm" onClick={() => setOpen(false)} aria-hidden />
+      )}
+
+      <aside
+        className={`fixed inset-y-0 left-0 z-50 w-64 bg-navy-950 border-r border-white/5 flex flex-col
+                    transition-transform duration-200 ease-out
+                    lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 lg:flex-shrink-0
+                    ${open ? "translate-x-0" : "-translate-x-full"}`}
+      >
+        {/* Logo */}
+        <div className="h-16 px-5 flex items-center justify-between border-b border-white/5 flex-shrink-0">
+          <Logo />
+          <button
+            type="button"
+            onClick={() => setOpen(false)}
+            className="lg:hidden p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10"
+            aria-label="Fermer le menu"
+          >
+            <Icon name="close" className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Nav */}
+        <nav className="flex-1 px-3 pb-4 overflow-y-auto" aria-label="Navigation principale">
+          {sections.map((section, i) => (
+            <div key={section.title ?? `s${i}`} className={section.title ? "" : "pt-4"}>
+              {section.title && <p className="nav-section">{section.title}</p>}
+              <div className="space-y-0.5">
+                {section.items.map((item) => (
+                  <NavLink key={item.href} item={item} onNavigate={() => setOpen(false)} />
+                ))}
+              </div>
+            </div>
+          ))}
+        </nav>
+
+        {/* User info + logout */}
+        <div className="px-3 py-3 border-t border-white/5 flex-shrink-0">
+          <WhatsAppAlertSettings />
+          <div className="flex items-center gap-3 rounded-lg px-2 py-2">
+            <div className="w-9 h-9 rounded-full bg-gradient-to-br from-brand-500/25 to-brand-700/25 border border-brand-500/30 flex items-center justify-center text-xs font-semibold text-brand-200 flex-shrink-0">
+              {initials}
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="text-[13px] font-medium text-slate-100 truncate">{user?.name}</p>
+              <span className={`badge !text-[10.5px] !px-1.5 !py-0 mt-0.5 ${roleBadgeCls[role]}`}>{roleLabel[role]}</span>
+            </div>
+            <button
+              onClick={() => signOut({ callbackUrl: "/login" })}
+              className="p-2 rounded-lg text-slate-400 hover:text-rose-300 hover:bg-rose-500/10 transition-colors"
+              title="Déconnexion"
+              aria-label="Déconnexion"
+            >
+              <Icon name="logout" className="w-[18px] h-[18px]" />
+            </button>
+          </div>
+        </div>
+      </aside>
+    </>
   );
 }

@@ -67,12 +67,12 @@ export default function StatCard({
   return (
     <div className="stat-card">
       <div className="flex items-start justify-between gap-3">
-        <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">{label}</p>
-        <span className={`inline-flex items-center justify-center w-8 h-8 rounded-xl ring-4 ${TONE[tone]}`}>
+        <p className="text-[13px] font-medium text-slate-500 leading-5">{label}</p>
+        <span className={`inline-flex items-center justify-center w-9 h-9 rounded-lg ring-1 ${TONE[tone]}`}>
           {icon ?? <DefaultIcon tone={tone} />}
         </span>
       </div>
-      <p className="mt-3 text-3xl font-bold tracking-tight text-slate-900">{value}</p>
+      <p className="mt-2 text-[28px] leading-9 font-semibold tracking-tight text-slate-900 tabular">{value}</p>
       {sub && <p className={`text-xs mt-1 ${subColor}`}>{sub}</p>}
     </div>
   );

@@ -41,10 +41,10 @@ export default function CoachActivitePage() {
   useEffect(() => { load(); }, [load]);
 
   return (
-    <div className="p-6 max-w-3xl mx-auto">
+    <div className="p-4 sm:p-6 lg:p-8 max-w-3xl mx-auto">
       <div className="mb-6">
-        <h1 className="text-xl font-semibold text-slate-900">Activité de l'équipe</h1>
-        <p className="text-sm text-slate-500 mt-0.5">Dernières connexions de vos conseillers</p>
+        <h1 className="page-title">Activité de l'équipe</h1>
+        <p className="page-subtitle">Dernières connexions de vos conseillers</p>
       </div>
 
       {loading ? (

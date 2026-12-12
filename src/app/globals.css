@@ -8,94 +8,161 @@
  * Nearly every screen is built from the semantic classes below (.card, .btn,
  * .badge, .table-th …), so the visual language is defined once here rather than
  * being scattered through the components.
+ *
+ * Direction (refresh « premium SaaS ») : surfaces blanches nettes sur un fond
+ * gris très clair, contraste marqué (titres quasi noirs, navigation marine),
+ * un seul accent turquoise, rayons et ombres discrets, espacements aérés.
+ * Purely presentational: no class here changes behaviour.
  */
 
 @layer base {
   * { box-sizing: border-box; }
+  :root {
+    --app-bg: #F5F7FA;
+  }
+  html { -webkit-text-size-adjust: 100%; }
   body {
-    font-family: -apple-system, "Segoe UI", system-ui, sans-serif;
+    font-family: "Inter", "InterVariable", -apple-system, "Segoe UI", system-ui, sans-serif;
+    font-feature-settings: "cv11", "ss01", "tnum" 0;
     -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    @apply text-slate-800;
   }
   /* Deep slate for headings, muted grey for supporting copy. */
-  h1, h2, h3 { @apply text-slate-900; }
+  h1, h2, h3 { @apply text-slate-900 tracking-tight; }
+  /* Figures line up in tables and stat cards. */
+  td, .tabular { font-variant-numeric: tabular-nums; }
+  ::selection { @apply bg-brand-200 text-navy-950; }
+
+  /* Thin, quiet scrollbars (sidebar, tables, inbox). */
+  * { scrollbar-width: thin; scrollbar-color: rgb(148 163 184 / 0.45) transparent; }
+  *::-webkit-scrollbar { width: 8px; height: 8px; }
+  *::-webkit-scrollbar-thumb { background: rgb(148 163 184 / 0.45); border-radius: 9999px; border: 2px solid transparent; background-clip: padding-box; }
+  *::-webkit-scrollbar-track { background: transparent; }
 }
 
 @layer components {
+  /* ── Page layout ─────────────────────────────────────────────────────── */
+  /* Standard title / subtitle pair used at the top of every screen. */
+  .page-title    { @apply text-[22px] leading-7 font-semibold text-slate-900 tracking-tight; }
+  .page-subtitle { @apply text-sm text-slate-500 mt-1; }
+  /* Section heading inside a page or a card. */
+  .section-title { @apply text-[15px] font-semibold text-slate-900 tracking-tight; }
+  .eyebrow       { @apply text-[11px] font-semibold text-slate-500 uppercase tracking-[0.08em]; }
+
   /* ── Buttons ─────────────────────────────────────────────────────────── */
   .btn {
-    @apply inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl
-           text-sm font-medium border cursor-pointer
-           transition-all duration-150 ease-out
-           hover:scale-[1.02] active:scale-[0.99]
-           focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 focus-visible:ring-offset-1
-           disabled:opacity-50 disabled:pointer-events-none disabled:hover:scale-100;
+    @apply inline-flex items-center justify-center gap-1.5 h-9 px-3.5 rounded-lg
+           text-sm font-medium border cursor-pointer select-none whitespace-nowrap
+           transition-[background-color,border-color,color,box-shadow] duration-150 ease-out
+           focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 focus-visible:ring-offset-2
+           disabled:opacity-50 disabled:pointer-events-none;
   }
+  /* Turquoise accent with navy text: Ringover-like, and ≈10:1 contrast
+     (white on this cyan would be unreadable). */
   .btn-primary {
-    @apply bg-gradient-to-r from-brand-500 to-brand-600 text-white border-transparent
-           shadow-[0_1px_2px_rgb(15_23_42_/_0.08)]
-           hover:from-brand-400 hover:to-brand-500 hover:shadow-glow;
+    @apply bg-brand-500 text-navy-950 font-semibold border-brand-500
+           shadow-[0_1px_2px_rgb(15_23_42_/_0.10),inset_0_1px_0_rgb(255_255_255_/_0.25)]
+           hover:bg-brand-400 hover:border-brand-400
+           active:bg-brand-600 active:border-brand-600;
   }
   .btn-secondary {
     @apply bg-white text-slate-700 border-slate-200
-           shadow-[0_1px_2px_rgb(15_23_42_/_0.04)]
-           hover:bg-slate-50 hover:border-slate-300;
+           shadow-[0_1px_2px_rgb(15_23_42_/_0.05)]
+           hover:bg-slate-50 hover:border-slate-300 hover:text-slate-900
+           active:bg-slate-100;
+  }
+  .btn-ghost {
+    @apply bg-transparent text-slate-600 border-transparent
+           hover:bg-slate-100 hover:text-slate-900;
   }
   .btn-danger {
-    @apply bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100 hover:border-rose-300;
+    @apply bg-white text-rose-600 border-rose-200
+           hover:bg-rose-50 hover:border-rose-300 hover:text-rose-700;
   }
+  .btn-sm { @apply h-8 px-2.5 text-xs rounded-md; }
+  .btn-lg { @apply h-11 px-5 text-[15px]; }
 
   /* ── Badges ──────────────────────────────────────────────────────────── */
   .badge {
-    @apply inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold border whitespace-nowrap;
+    @apply inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium border whitespace-nowrap leading-5;
   }
-  .badge-green  { @apply bg-emerald-50 text-emerald-700 border-emerald-200; }
-  .badge-red    { @apply bg-rose-50    text-rose-700    border-rose-200;    }
-  .badge-yellow { @apply bg-amber-50   text-amber-700   border-amber-200;   }
-  .badge-blue   { @apply bg-cyan-50    text-cyan-700    border-cyan-200;    }
-  .badge-gray   { @apply bg-slate-50   text-slate-600   border-slate-200;   }
+  .badge-green  { @apply bg-emerald-50 text-emerald-700 border-emerald-200/70; }
+  .badge-red    { @apply bg-rose-50    text-rose-700    border-rose-200/70;    }
+  .badge-yellow { @apply bg-amber-50   text-amber-700   border-amber-200/70;   }
+  .badge-blue   { @apply bg-cyan-50    text-cyan-800    border-cyan-200/70;    }
+  .badge-gray   { @apply bg-slate-100  text-slate-600   border-slate-200/70;   }
   /* Louder than badge-yellow: used for the "Déjà contacté par" warning, which
      has to be noticed before an adviser calls a colleague's lead back. */
-  .badge-amber  { @apply bg-amber-100  text-amber-900   border-amber-300;   }
+  .badge-amber  { @apply bg-amber-100  text-amber-900   border-amber-300;      }
 
   /* ── Surfaces ────────────────────────────────────────────────────────── */
   .card {
-    @apply bg-white rounded-2xl border border-slate-100 shadow-soft;
+    @apply bg-white rounded-xl2 border border-slate-200/80 shadow-soft;
+  }
+  .card-header {
+    @apply flex items-center justify-between gap-3 px-5 py-4 border-b border-slate-100;
   }
   .stat-card {
-    @apply bg-white rounded-2xl border border-slate-100 shadow-soft p-5
-           transition-shadow duration-200 hover:shadow-lift;
+    @apply bg-white rounded-xl2 border border-slate-200/80 shadow-soft p-5
+           transition-[box-shadow,border-color] duration-200
+           hover:shadow-lift hover:border-slate-300/80;
   }
+  /* Empty / loading placeholders. */
+  .empty-state {
+    @apply flex flex-col items-center justify-center text-center gap-1 py-12 px-6 text-sm text-slate-500;
+  }
+  .skeleton { @apply bg-slate-200/60 rounded-lg animate-pulse; }
 
   /* ── Tables ──────────────────────────────────────────────────────────── */
   .table-th {
-    @apply px-3 py-3 text-left text-[11px] font-semibold text-slate-400
-           uppercase tracking-wider whitespace-nowrap;
+    @apply px-4 py-2.5 text-left text-[11px] font-semibold text-slate-500
+           uppercase tracking-[0.06em] whitespace-nowrap bg-slate-50/80;
   }
   .table-td {
-    @apply px-3 py-4 text-sm text-slate-700 align-middle;
+    @apply px-4 py-3.5 text-sm text-slate-700 align-middle;
+  }
+  /* Row hover: a faint tint laid over the row, so rows that already carry a
+     colour (e.g. a call still waiting for its result) keep it. */
+  tbody > tr:has(> .table-td) { transition: background-image 120ms ease-out; }
+  tbody > tr:has(> .table-td):hover {
+    background-image: linear-gradient(rgb(15 23 42 / 0.025), rgb(15 23 42 / 0.025));
   }
 
   /* ── Sidebar ─────────────────────────────────────────────────────────── */
   .nav-link {
-    @apply relative flex items-center gap-2.5 pl-4 pr-3 py-2 rounded-xl text-sm
+    @apply relative flex items-center gap-3 px-3 h-9 rounded-lg text-[13.5px]
            text-slate-400 transition-colors duration-150
-           hover:bg-white/5 hover:text-slate-100;
+           hover:bg-white/[0.06] hover:text-white
+           focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400/60;
   }
   .nav-link-active {
     /* Sharp left accent bar + translucent brand fill. */
-    @apply bg-brand-500/10 text-brand-400 font-medium
-           before:absolute before:left-0 before:top-1.5 before:bottom-1.5 before:w-[3px]
-           before:rounded-full before:bg-brand-500;
+    @apply bg-white/[0.08] text-white font-medium
+           before:absolute before:-left-3 before:top-2 before:bottom-2 before:w-[3px]
+           before:rounded-r-full before:bg-brand-400;
+  }
+  .nav-link-disabled {
+    @apply text-slate-500 cursor-default hover:bg-transparent hover:text-slate-500;
   }
   .nav-section {
-    @apply px-4 pt-5 pb-1.5 text-[10px] font-semibold text-slate-500 uppercase tracking-[0.12em];
+    @apply px-3 pt-6 pb-2 text-[10.5px] font-semibold text-slate-500 uppercase tracking-[0.12em];
   }
 
   /* ── Forms ───────────────────────────────────────────────────────────── */
-  .input {
-    @apply w-full px-3 py-2 border border-slate-200 rounded-xl text-sm bg-white
-           placeholder:text-slate-400
-           focus:outline-none focus:ring-2 focus:ring-brand-400 focus:border-transparent
-           transition-shadow;
+  .label {
+    @apply block text-sm font-medium text-slate-700 mb-1.5;
   }
+  .input {
+    @apply w-full h-9 px-3 border border-slate-200 rounded-lg text-sm bg-white text-slate-900
+           shadow-[0_1px_2px_rgb(15_23_42_/_0.04)]
+           placeholder:text-slate-400
+           hover:border-slate-300
+           focus:outline-none focus:ring-[3px] focus:ring-brand-400/25 focus:border-brand-500
+           disabled:bg-slate-50 disabled:text-slate-500
+           transition-[border-color,box-shadow];
+  }
+  /* Multi-line fields keep their natural height. */
+  textarea.input { @apply h-auto py-2; }
+  select.input   { @apply pr-8; }
 }

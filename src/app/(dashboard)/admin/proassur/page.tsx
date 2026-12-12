@@ -94,11 +94,11 @@ export default function ProAssurPage() {
   const linkUses = (l: RouteRow, v: string) => !!l.target?.includes(`$${v}`);
 
   return (
-    <div className="p-6 max-w-5xl mx-auto">
-      <div className="mb-5 flex items-start justify-between flex-wrap gap-3">
+    <div className="p-4 sm:p-6 lg:p-8 max-w-5xl mx-auto">
+      <div className="mb-6 flex items-start justify-between flex-wrap gap-4">
         <div>
-          <h1 className="text-xl font-semibold text-slate-900">Intégration ProAssur (Auto)</h1>
-          <p className="text-sm text-slate-500 mt-0.5">
+          <h1 className="page-title">Intégration ProAssur (Auto)</h1>
+          <p className="page-subtitle">
             Équipes et conseillers <b>Auto</b> (ALM, CPA) avec leurs identifiants ProAssur : <b>ID_EQ</b> pour l&apos;équipe,{" "}
             <b>ID_US</b> pour le conseiller. La Santé (AZZUR) n&apos;est pas concernée.
           </p>

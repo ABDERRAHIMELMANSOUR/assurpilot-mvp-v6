@@ -84,18 +84,18 @@ export default function NouvelAppelPage() {
   }
 
   if (loadingData) return (
-    <div className="p-6 max-w-2xl mx-auto">
+    <div className="p-4 sm:p-6 lg:p-8 max-w-2xl mx-auto">
       <div className="card p-10 text-center text-slate-400 animate-pulse">Chargement...</div>
     </div>
   );
 
   return (
-    <div className="p-6 max-w-2xl mx-auto">
+    <div className="p-4 sm:p-6 lg:p-8 max-w-2xl mx-auto">
       <div className="mb-6 flex items-center gap-3">
         <button onClick={() => router.back()} className="btn btn-secondary text-xs py-1 px-2.5">← Retour</button>
         <div>
-          <h1 className="text-xl font-semibold text-slate-900">Ajouter un appel manuel</h1>
-          <p className="text-sm text-slate-500 mt-0.5">Pour les appels non importés depuis Keyyo</p>
+          <h1 className="page-title">Ajouter un appel manuel</h1>
+          <p className="page-subtitle">Pour les appels non importés depuis Keyyo</p>
         </div>
       </div>
 

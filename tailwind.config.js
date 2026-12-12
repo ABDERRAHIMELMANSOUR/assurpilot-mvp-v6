@@ -29,8 +29,10 @@ module.exports = {
       },
       boxShadow: {
         // Ultra-soft card elevation.
-        soft: "0 1px 2px 0 rgb(15 23 42 / 0.04), 0 1px 3px 0 rgb(15 23 42 / 0.06)",
-        lift: "0 4px 12px -2px rgb(15 23 42 / 0.08), 0 2px 6px -2px rgb(15 23 42 / 0.05)",
+        soft: "0 1px 2px 0 rgb(15 23 42 / 0.04)",
+        lift: "0 8px 24px -8px rgb(15 23 42 / 0.12), 0 2px 6px -2px rgb(15 23 42 / 0.05)",
+        // Modals and popovers.
+        overlay: "0 24px 48px -12px rgb(15 23 42 / 0.25), 0 0 0 1px rgb(15 23 42 / 0.05)",
         // Glow behind the brand button / logo.
         glow: "0 0 0 1px rgb(0 210 200 / 0.20), 0 8px 24px -6px rgb(0 210 200 / 0.45)",
       },
@@ -38,7 +40,7 @@ module.exports = {
         xl2: "0.875rem",
       },
       fontFamily: {
-        sans: ["var(--font-geist-sans)", "system-ui", "sans-serif"],
+        sans: ["Inter", "InterVariable", "-apple-system", "Segoe UI", "system-ui", "sans-serif"],
       },
       keyframes: {
         "fade-rise": {
