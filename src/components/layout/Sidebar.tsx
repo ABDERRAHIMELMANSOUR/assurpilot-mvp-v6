@@ -140,6 +140,7 @@ function buildNav(role: string, opts: { hasHistory: boolean; routingUnread: numb
         items: [
           { href: "/admin/whatsapp",             label: "Tous les chats WhatsApp", icon: "chat" },
           { href: "/admin/whatsapp/dispatching", label: "Dispatching WhatsApp",    icon: "route" },
+          { href: "/admin/pubs-meta",            label: "Pubs Meta",               icon: "chart" },
         ],
       },
       ...(SHOW_UPCOMING_MODULES ? [UPCOMING_MODULES] : []),
