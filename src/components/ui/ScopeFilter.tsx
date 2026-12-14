@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { fetchJsonOr } from "@/lib/fetchJson";
+import SearchSelect from "@/components/ui/SearchSelect";
 
 export type ScopeFilterState = {
   /** "" = all entities, otherwise CPA | ALM. */
@@ -112,17 +113,19 @@ export default function ScopeFilter({ value, onChange }: Props) {
         ))}
       </select>
 
-      <select
+      <SearchSelect
         aria-label="Filtrer par coach"
+        size="sm"
+        className="w-48"
+        searchPlaceholder="Rechercher un coach…"
         value={value.coachId}
-        onChange={(e) => onChange({ ...value, coachId: e.target.value })}
-        className={SELECT_CLS}
-      >
-        <option value="">Tous les coaches</option>
-        {coaches.map((c) => (
-          <option key={c.id} value={c.id}>{c.prenom} {c.nom}</option>
-        ))}
-      </select>
+        onChange={(coachId) => onChange({ ...value, coachId })}
+        active={!!value.coachId}
+        options={[
+          { value: "", label: "Tous les coaches", pinned: true },
+          ...coaches.map((c) => ({ value: c.id, label: `${c.prenom} ${c.nom}` })),
+        ]}
+      />
     </div>
   );
 }

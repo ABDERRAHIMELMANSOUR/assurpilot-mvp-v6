@@ -10,6 +10,7 @@ import { useSession } from "next-auth/react";
 import { errorMessage, fetchJson } from "@/lib/fetchJson";
 import { useToast } from "@/components/ui/Toast";
 import UserFormModal from "@/components/ui/UserFormModal";
+import SearchSelect from "@/components/ui/SearchSelect";
 
 type Team = { id: string; nom: string; entity: "ALM" | "CPA" | null; idEq: string; advisers: number };
 type Adviser = { id: string; name: string; role: string; line: string; teamId: string; team: string; idUs: string; idEq: string; idEqSent: string };
@@ -197,10 +198,15 @@ export default function ProAssurPage() {
                       <td className="table-td text-sm whitespace-nowrap">{a.name}{a.role === "SUPERVISEUR" && <span className="ml-1 text-[10px] text-slate-400">(coach)</span>}</td>
                       <td className="table-td font-mono text-xs">{a.line || "—"}</td>
                       <td className="table-td">
-                        <select value={team} onChange={(e) => setMoveTo((x) => ({ ...x, [a.id]: e.target.value }))}
-                          aria-label={`Équipe de ${a.name}`} className="px-2 py-1 border border-slate-200 rounded-lg text-xs bg-white">
-                          {info.teams.map((t) => <option key={t.id} value={t.id}>{t.nom}</option>)}
-                        </select>
+                        <SearchSelect
+                          aria-label={`Équipe de ${a.name}`}
+                          size="sm"
+                          className="w-40"
+                          searchPlaceholder="Rechercher une équipe…"
+                          value={team}
+                          onChange={(v) => setMoveTo((x) => ({ ...x, [a.id]: v }))}
+                          options={info.teams.map((t) => ({ value: t.id, label: t.nom }))}
+                        />
                       </td>
                       <td className="table-td">
                         <input value={vUs} onChange={(e) => setUs((x) => ({ ...x, [a.id]: e.target.value }))}

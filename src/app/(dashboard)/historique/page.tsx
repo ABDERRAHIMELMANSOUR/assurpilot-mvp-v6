@@ -4,6 +4,7 @@
 // export sont journalisés côté serveur.
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { errorMessage, fetchJson } from "@/lib/fetchJson";
+import SearchSelect from "@/components/ui/SearchSelect";
 
 type Options = {
   scope: "ALL" | "ALM" | "CPA";
@@ -220,19 +221,37 @@ export default function HistoriquePage() {
         </label>
         <label className="text-xs text-slate-500">
           Équipe
-          <select className="input mt-1" value={filters.teamId} onChange={(e) => set("teamId", e.target.value)}>
-            <option value="">Toutes</option>
-            {teams.map((t) => <option key={t.id} value={t.id}>{t.nom}</option>)}
-          </select>
+          <SearchSelect
+            className="mt-1"
+            aria-label="Équipe"
+            searchPlaceholder="Rechercher une équipe…"
+            value={filters.teamId}
+            onChange={(v) => set("teamId", v)}
+            active={!!filters.teamId}
+            options={[
+              { value: "", label: "Toutes", pinned: true },
+              ...teams.map((t) => ({ value: t.id, label: t.nom })),
+            ]}
+          />
         </label>
         <label className="text-xs text-slate-500">
           Conseiller
-          <select className="input mt-1" value={filters.userId} onChange={(e) => set("userId", e.target.value)}>
-            <option value="">Tous</option>
-            {users.map((u) => (
-              <option key={u.id} value={u.id}>{u.name}{u.role === "SUPERVISEUR" ? " (coach)" : ""}{u.isActive ? "" : " (inactif)"}</option>
-            ))}
-          </select>
+          <SearchSelect
+            className="mt-1"
+            aria-label="Conseiller"
+            searchPlaceholder="Rechercher un conseiller…"
+            value={filters.userId}
+            onChange={(v) => set("userId", v)}
+            active={!!filters.userId}
+            options={[
+              { value: "", label: "Tous", pinned: true },
+              ...users.map((u) => ({
+                value: u.id,
+                label: u.name,
+                hint: [u.role === "SUPERVISEUR" ? "(coach)" : "", u.isActive ? "" : "(inactif)"].filter(Boolean).join(" ") || undefined,
+              })),
+            ]}
+          />
         </label>
         <label className="text-xs text-slate-500">
           Statut
@@ -245,11 +264,19 @@ export default function HistoriquePage() {
         </label>
         <label className="text-xs text-slate-500">
           Résultat
-          <select className="input mt-1" value={filters.resultat} onChange={(e) => set("resultat", e.target.value)}>
-            <option value="">Tous</option>
-            <option value="A_QUALIFIER">À qualifier</option>
-            {options?.results.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
-          </select>
+          <SearchSelect
+            className="mt-1"
+            aria-label="Résultat"
+            searchPlaceholder="Rechercher un résultat…"
+            value={filters.resultat}
+            onChange={(v) => set("resultat", v)}
+            active={!!filters.resultat}
+            options={[
+              { value: "", label: "Tous", pinned: true },
+              { value: "A_QUALIFIER", label: "À qualifier", pinned: true },
+              ...(options?.results ?? []).map((r) => ({ value: r.value, label: r.label })),
+            ]}
+          />
         </label>
         <label className="text-xs text-slate-500">
           Numéro client

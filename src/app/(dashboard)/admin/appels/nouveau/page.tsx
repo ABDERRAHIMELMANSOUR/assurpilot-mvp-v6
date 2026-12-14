@@ -1,6 +1,7 @@
 "use client";
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
+import SearchSelect from "@/components/ui/SearchSelect";
 
 type Agent        = { id: string; prenom: string; nom: string };
 type Line         = { id: string; label: string };
@@ -117,20 +118,26 @@ export default function NouvelAppelPage() {
             </div>
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1">Ligne téléphonique *</label>
-              <select value={phoneLineId} onChange={(e) => setPhoneLineId(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-brand-400">
-                <option value="">— Choisir —</option>
-                {lines.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}
-              </select>
+              <SearchSelect
+                aria-label="Ligne téléphonique"
+                placeholder="— Choisir —"
+                searchPlaceholder="Rechercher une ligne…"
+                value={phoneLineId}
+                onChange={setPhoneLineId}
+                options={lines.map((l) => ({ value: l.id, label: l.label }))}
+              />
             </div>
           </div>
           <div>
             <label className="block text-sm font-medium text-slate-700 mb-1">Conseiller assigné *</label>
-            <select value={assignedUserId} onChange={(e) => setAssignedUserId(e.target.value)}
-              className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-brand-400">
-              <option value="">— Choisir un conseiller —</option>
-              {agents.map((a) => <option key={a.id} value={a.id}>{a.prenom} {a.nom}</option>)}
-            </select>
+            <SearchSelect
+              aria-label="Conseiller assigné"
+              placeholder="— Choisir un conseiller —"
+              searchPlaceholder="Rechercher un conseiller…"
+              value={assignedUserId}
+              onChange={setAssignedUserId}
+              options={agents.map((a) => ({ value: a.id, label: `${a.prenom} ${a.nom}` }))}
+            />
           </div>
         </div>
 

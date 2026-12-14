@@ -6,6 +6,7 @@ import CallsTable from "@/components/ui/CallsTable";
 import DateFilter, { DateFilterState, buildQueryString } from "@/components/ui/DateFilter";
 import ExportCallsButton from "@/components/ui/ExportCallsButton";
 import GroupToggle from "@/components/ui/GroupToggle";
+import SearchSelect from "@/components/ui/SearchSelect";
 import { errorMessage, fetchJsonOr } from "@/lib/fetchJson";
 import { withGroup } from "@/lib/query";
 
@@ -150,16 +151,19 @@ export default function EntityWorkspacePage({ params }: { params: { entity: stri
           ))}
         </div>
 
-        <select
+        <SearchSelect
+          aria-label="Filtrer par coach"
+          size="sm"
+          className="w-48"
+          searchPlaceholder="Rechercher un coach…"
           value={coachId}
-          onChange={(e) => setCoachId(e.target.value)}
-          className="px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs bg-white focus:outline-none focus:ring-2 focus:ring-brand-400"
-        >
-          <option value="">Tous les coachs</option>
-          {coaches.map((c) => (
-            <option key={c.id} value={c.id}>{c.prenom} {c.nom}</option>
-          ))}
-        </select>
+          onChange={setCoachId}
+          active={!!coachId}
+          options={[
+            { value: "", label: "Tous les coachs", pinned: true },
+            ...coaches.map((c) => ({ value: c.id, label: `${c.prenom} ${c.nom}` })),
+          ]}
+        />
 
         <GroupToggle value={grouped} onChange={setGrouped} />
       </div>

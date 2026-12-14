@@ -1,5 +1,6 @@
 "use client";
 import { useState, useEffect } from "react";
+import SearchSelect from "@/components/ui/SearchSelect";
 
 type Agent        = { id: string; prenom: string; nom: string };
 type Line         = { id: string; label: string };
@@ -149,21 +150,29 @@ export default function EditCallModal({ call, onClose, onSaved, onDeleted }: Pro
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-1">Ligne</label>
-                  <select value={phoneLineId} onChange={(e) => setPhoneLineId(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-brand-400">
-                    {lines.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}
-                  </select>
+                  <SearchSelect
+                    aria-label="Ligne"
+                    searchPlaceholder="Rechercher une ligne…"
+                    value={phoneLineId}
+                    onChange={setPhoneLineId}
+                    options={lines.map((l) => ({ value: l.id, label: l.label }))}
+                  />
                 </div>
               </div>
 
               {/* Conseiller */}
               <div>
                 <label className="block text-sm font-medium text-slate-700 mb-1">Conseiller</label>
-                <select value={assignedUserId} onChange={(e) => setAssignedUserId(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-brand-400">
-                  <option value="">— Non assigné —</option>
-                  {agents.map((a) => <option key={a.id} value={a.id}>{a.prenom} {a.nom}</option>)}
-                </select>
+                <SearchSelect
+                  aria-label="Conseiller"
+                  searchPlaceholder="Rechercher un conseiller…"
+                  value={assignedUserId}
+                  onChange={setAssignedUserId}
+                  options={[
+                    { value: "", label: "— Non assigné —", pinned: true },
+                    ...agents.map((a) => ({ value: a.id, label: `${a.prenom} ${a.nom}` })),
+                  ]}
+                />
               </div>
 
               {/* Date + duration */}
