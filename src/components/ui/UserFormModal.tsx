@@ -1,6 +1,7 @@
 "use client";
 import { useState, useEffect } from "react";
 import { errorMessage, fetchJson, fetchJsonOr } from "@/lib/fetchJson";
+import SearchSelect from "@/components/ui/SearchSelect";
 
 type Team  = { id: string; nom: string };
 // Field names mirror the /api/users payload: nom, prenom, phoneNumber.
@@ -241,11 +242,16 @@ export default function UserFormModal({
               <>
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-1">Équipe</label>
-                  <select value={teamId} onChange={(e) => setTeamId(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-brand-400">
-                    <option value="">— Aucune équipe —</option>
-                    {teams.map((t) => <option key={t.id} value={t.id}>{t.nom}</option>)}
-                  </select>
+                  <SearchSelect
+                    aria-label="Équipe"
+                    searchPlaceholder="Rechercher une équipe…"
+                    value={teamId}
+                    onChange={setTeamId}
+                    options={[
+                      { value: "", label: "— Aucune équipe —", pinned: true },
+                      ...teams.map((t) => ({ value: t.id, label: t.nom })),
+                    ]}
+                  />
                 </div>
                 {isAutoTeam && (
                   <div className="rounded-xl border border-slate-200 p-3">
@@ -269,15 +275,16 @@ export default function UserFormModal({
                 {targetRole === "CONSEILLER" && (
                   <div>
                     <label className="block text-sm font-medium text-slate-700 mb-1">Coach assigné</label>
-                    <select value={coachId} onChange={(e) => setCoachId(e.target.value)}
-                      className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-brand-400">
-                      <option value="">— Aucun coach —</option>
-                      {coachs.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.prenom} {c.nom}{c.phoneNumber ? ` · ${c.phoneNumber}` : ""}
-                        </option>
-                      ))}
-                    </select>
+                    <SearchSelect
+                      aria-label="Coach assigné"
+                      searchPlaceholder="Rechercher un coach…"
+                      value={coachId}
+                      onChange={setCoachId}
+                      options={[
+                        { value: "", label: "— Aucun coach —", pinned: true },
+                        ...coachs.map((c) => ({ value: c.id, label: `${c.prenom} ${c.nom}`, hint: c.phoneNumber ? `· ${c.phoneNumber}` : undefined })),
+                      ]}
+                    />
                   </div>
                 )}
               </>

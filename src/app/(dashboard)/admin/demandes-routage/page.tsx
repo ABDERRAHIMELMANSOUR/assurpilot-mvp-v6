@@ -11,6 +11,7 @@ import {
   type AdminAdviserRow,
 } from "@/lib/routingState";
 import UiIcon from "@/components/ui/UiIcon";
+import SearchSelect from "@/components/ui/SearchSelect";
 
 /** How often the list is re-read. Short enough to feel live; cheap enough to leave open. */
 const POLL_MS = 5_000;
@@ -401,15 +402,19 @@ export default function DemandesRoutagePage() {
           aria-label="Rechercher"
           className="input text-xs w-72"
         />
-        <select
-          value={coachId}
-          onChange={(e) => setCoachId(e.target.value)}
+        <SearchSelect
           aria-label="Filtrer par coach"
-          className="px-2.5 py-1.5 border border-slate-200 rounded-xl text-xs bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-400"
-        >
-          <option value="">Tous les coaches</option>
-          {coaches.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-        </select>
+          size="sm"
+          className="w-48"
+          searchPlaceholder="Rechercher un coach…"
+          value={coachId}
+          onChange={setCoachId}
+          active={!!coachId}
+          options={[
+            { value: "", label: "Tous les coaches", pinned: true },
+            ...coaches.map(([id, name]) => ({ value: id, label: name })),
+          ]}
+        />
 
         <div className="flex-1" />
         <button

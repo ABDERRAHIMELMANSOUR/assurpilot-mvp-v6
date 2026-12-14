@@ -5,6 +5,7 @@
 // period, not only the rows already on screen.
 import { useEffect, useState } from "react";
 import { withParam } from "@/lib/query";
+import SearchSelect from "@/components/ui/SearchSelect";
 
 type ResultOption = { value: string; label: string; isActive?: boolean };
 
@@ -36,23 +37,26 @@ export default function CallStatusFilter({ value, onChange }: { value: CallStatu
   return (
     <label className="inline-flex items-center gap-1.5 text-xs text-slate-600">
       <span className="whitespace-nowrap">Statut</span>
-      <select
+      <SearchSelect
         aria-label="Filtrer par statut"
-        className={`input text-xs py-1.5 w-48 ${value ? "border-brand-400 text-slate-900" : ""}`}
+        size="sm"
+        className="w-48"
+        searchPlaceholder="Rechercher un statut…"
         value={value}
-        onChange={(e) => onChange(e.target.value)}
-      >
-        <option value="">Tous les statuts</option>
-        <optgroup label="Appel">
-          {CALL_STATUTS.map((s) => <option key={s.value} value={`statut:${s.value}`}>{s.label}</option>)}
-        </optgroup>
-        <optgroup label="Résultat">
-          <option value="resultat:A_QUALIFIER">À qualifier (sans résultat)</option>
-          {options.map((o) => (
-            <option key={o.value} value={`resultat:${o.value}`}>{o.label}{o.isActive === false ? " (désactivé)" : ""}</option>
-          ))}
-        </optgroup>
-      </select>
+        onChange={onChange}
+        active={!!value}
+        options={[
+          { value: "", label: "Tous les statuts", pinned: true },
+          ...CALL_STATUTS.map((s) => ({ value: `statut:${s.value}`, label: s.label, group: "Appel" })),
+          { value: "resultat:A_QUALIFIER", label: "À qualifier (sans résultat)", group: "Résultat" },
+          ...options.map((o) => ({
+            value: `resultat:${o.value}`,
+            label: o.label,
+            hint: o.isActive === false ? "(désactivé)" : undefined,
+            group: "Résultat",
+          })),
+        ]}
+      />
     </label>
   );
 }

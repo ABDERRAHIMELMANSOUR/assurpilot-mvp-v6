@@ -9,6 +9,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { HttpError, errorMessage, fetchJson } from "@/lib/fetchJson";
 import { templateAllowedFor, toWaId } from "@/lib/whatsapp/rules";
+import SearchSelect from "@/components/ui/SearchSelect";
 import WhatsAppTemplateFields, { emptyParams, templateReady, type TemplateInfo } from "@/components/ui/WhatsAppTemplateFields";
 
 type Person = { id: string; nom: string; prenom: string; pole?: string | null };
@@ -107,23 +108,32 @@ export default function WhatsAppNewConversation({
         {mode !== "conseiller" && (
           <label className="block">
             <span className="text-xs text-slate-500">Conseiller de la conversation</span>
-            <select className="input w-full mt-1" value={ownerId} onChange={(e) => setOwnerId(e.target.value)}>
-              {mode === "admin" && <option value="">Non attribuée (file admin)</option>}
-              {assignees.map((a) => (
-                <option key={a.id} value={a.id}>{a.prenom} {a.nom}{a.id === me?.id ? " (moi)" : ""}</option>
-              ))}
-            </select>
+            <SearchSelect
+              className="mt-1"
+              placeholder="Choisir un conseiller…"
+              searchPlaceholder="Rechercher un conseiller…"
+              value={ownerId}
+              onChange={setOwnerId}
+              options={[
+                ...(mode === "admin" ? [{ value: "", label: "Non attribuée (file admin)", pinned: true }] : []),
+                ...assignees.map((a) => ({ value: a.id, label: `${a.prenom} ${a.nom}${a.id === me?.id ? " (moi)" : ""}` })),
+              ]}
+            />
           </label>
         )}
 
         <label className="block">
           <span className="text-xs text-slate-500">Modèle</span>
-          <select className="input w-full mt-1" value={templateName} onChange={(e) => setTemplateName(e.target.value)}>
-            <option value="">Choisir un modèle approuvé…</option>
-            {sendable.map((t) => (
-              <option key={t.name} value={t.name}>{t.label} ({t.name})</option>
-            ))}
-          </select>
+          <SearchSelect
+            className="mt-1"
+            searchPlaceholder="Rechercher un modèle…"
+            value={templateName}
+            onChange={setTemplateName}
+            options={[
+              { value: "", label: "Choisir un modèle approuvé…", pinned: true },
+              ...sendable.map((t) => ({ value: t.name, label: t.label, hint: `(${t.name})` })),
+            ]}
+          />
           {templates.some((t) => !t.sendable && templateAllowedFor(t, pole)) && (
             <span className="text-[11px] text-slate-400">
               Non approuvé(s) par Meta, donc masqué(s) : {templates.filter((t) => !t.sendable && templateAllowedFor(t, pole)).map((t) => t.name).join(", ")}
