@@ -39,14 +39,15 @@ export default function ConseillerPage() {
 
   useEffect(() => { fetchData(); }, [fetchData]);
   // Calls notified by Keyyo appear by themselves (« En cours », then « Répondu » / « Manqué »).
-  // Every 2 s, so a ringing Ringover call shows up almost at once; a refresh still running is
-  // not doubled.
+  // Every 15 s: every 2 s cost one serverless call per second per open page (Vercel Hobby was
+  // paused for it in Dec 2026), and Ringover/Keyyo no longer create calls live. A refresh still
+  // running is not doubled.
   const polling = useRef(false);
   usePolling(async () => {
     if (polling.current) return;
     polling.current = true;
     try { await fetchData(true); } finally { polling.current = false; }
-  }, 2_000);
+  }, 15_000);
 
   const user         = session?.user as any;
   const pendingCount = calls.filter((c) => !c.result).length;
