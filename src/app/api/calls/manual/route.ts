@@ -4,6 +4,7 @@ import type { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { scheduleAzzurPush } from "@/lib/azzur";
 import { CALL_USER_SELECT } from "@/lib/selects";
+import { scheduleAfterCall } from "@/lib/whatsapp/afterCall";
 import { badRequest, handleApiError, readJson, requireRole } from "@/lib/api";
 
 export const runtime = "nodejs";
@@ -107,6 +108,8 @@ export async function POST(req: NextRequest) {
         conseiller: { id: conseiller.id, email: conseiller.email, nom: conseiller.nom, prenom: conseiller.prenom },
       },
     ]);
+
+    if (call?.result?.resultat) scheduleAfterCall(call.id, call.result.resultat);
 
     return NextResponse.json(call, { status: 201 });
   } catch (error) {
