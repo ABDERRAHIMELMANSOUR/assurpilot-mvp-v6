@@ -120,6 +120,7 @@ export default function WhatsAppAfterCallCard() {
 
           <div className="space-y-2">
             {sendable.length === 0 && <p className="text-sm text-slate-500">Aucun pôle n&apos;a de numéro WhatsApp configuré.</p>}
+            <p className="text-xs text-slate-500">Actif pour Santé ALM et Auto ALM uniquement. Les appels des lignes CPA sont ignorés (aucun envoi) tant que WhatsApp CPA n&apos;est pas prêt.</p>
             {sendable.map((p) => (
               <div key={p.pole} className="rounded-xl border border-slate-200 p-3 space-y-2">
                 <div className="flex flex-wrap items-center gap-2 text-sm">

@@ -2,7 +2,7 @@
 // after a call is qualified (src/lib/whatsapp/afterCallRules.ts). Run: npx tsx scripts/check-wa-after-call.ts
 import assert from "node:assert/strict";
 import {
-  AFTER_CALL_NRP_BUTTONS, afterCallBlocker, afterCallKindFor, afterCallParams, afterCallTemplateBody,
+  AFTER_CALL_NRP_BUTTONS, AFTER_CALL_POLES, afterCallBlocker, afterCallPoleActive, afterCallKindFor, afterCallParams, afterCallTemplateBody,
   frenchMobileWaId, inSendingHours, nationalOf,
 } from "../src/lib/whatsapp/afterCallRules";
 import { WELCOME_BUTTONS, parseWelcomeChoice } from "../src/lib/whatsapp/welcomeRules";
@@ -65,3 +65,12 @@ assert.equal(parseWelcomeChoice(AFTER_CALL_NRP_BUTTONS[0]), "MESSAGES");
 assert.equal(parseWelcomeChoice(AFTER_CALL_NRP_BUTTONS[1]), "CALL");
 
 console.log("check-wa-after-call: OK");
+
+// ALM only: CPA lines are ignored until WhatsApp CPA is set up.
+assert.deepEqual([...AFTER_CALL_POLES].sort(), ["AUTO_ALM", "SANTE_ALM"]);
+assert.equal(afterCallPoleActive("SANTE_ALM"), true);
+assert.equal(afterCallPoleActive("AUTO_ALM"), true);
+assert.equal(afterCallPoleActive("SANTE_CPA"), false);
+assert.equal(afterCallPoleActive("AUTO_CPA"), false);
+assert.equal(afterCallPoleActive(null), false);
+console.log("ALM seulement : OK");

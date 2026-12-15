@@ -34,7 +34,7 @@ import { withWhatsAppTables } from "@/lib/whatsapp/tables";
 import { fetchFromMeta } from "@/lib/whatsapp/templates";
 import { formatAdviserPhone, isActiveWelcome } from "@/lib/whatsapp/welcomeRules";
 import {
-  AFTER_CALL_CLIENT_GAP_MS, AFTER_CALL_KINDS, AFTER_CALL_RECENT_CONVERSATION_MS, AFTER_CALL_TEMPLATE,
+  AFTER_CALL_CLIENT_GAP_MS, AFTER_CALL_POLES, afterCallPoleActive, AFTER_CALL_KINDS, AFTER_CALL_RECENT_CONVERSATION_MS, AFTER_CALL_TEMPLATE,
   afterCallBlocker, afterCallKindFor, afterCallParams, afterCallTemplateBody, frenchMobileWaId, nationalOf,
   type AfterCallKind,
 } from "@/lib/whatsapp/afterCallRules";
@@ -97,9 +97,11 @@ export async function afterCallActive(): Promise<boolean> {
   return (await loadAfterCallSettings()).enabled;
 }
 
+export { AFTER_CALL_POLES, afterCallPoleActive };
+
 /** A pôle can send: its own number, or the main number for Santé ALM (the first in service). */
 export function poleCanSend(pole: RouteKey | null): boolean {
-  if (!pole) return false;
+  if (!pole || !afterCallPoleActive(pole)) return false;
   if (poleNumber(pole).configured) return true;
   return pole === DEFAULT_POLE && waNumber("PRIMARY").configured;
 }
@@ -156,6 +158,8 @@ async function runOne(callId: string, settings: AfterCallSettings): Promise<void
   const adviserName = adviser ? `${adviser.prenom} ${adviser.nom}`.replace(/\s+/g, " ").trim() : "";
   // The client's pôle: the team of the line they called, else the adviser's team.
   const pole = routeKeyFor(call.phoneLine?.team?.nom ?? adviser?.team?.nom ?? null, call.phoneLine?.label ?? null);
+  // CPA and any other pôle outside ALM: ignored silently (nothing written, nothing sent).
+  if (!afterCallPoleActive(pole)) return;
   const standard = (pole && settings.standards[pole]) || formatAdviserPhone(call.phoneLine?.numeroMasque);
   const waId = frenchMobileWaId(call.callerNumber) ?? "";
 

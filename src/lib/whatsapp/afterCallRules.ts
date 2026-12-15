@@ -150,3 +150,13 @@ export function afterCallBlocker(input: AfterCallInput, now: Date = new Date()):
   if (!inSendingHours(now)) return "hors des heures d'envoi (lun.-sam., 8 h-20 h, heure de Paris)";
   return null;
 }
+
+/**
+ * Pôles where the after-call message runs. CPA (Santé CPA, Auto CPA) is left out until its
+ * WhatsApp numbers and templates exist at Meta: its calls are ignored, with no row, no send, no error.
+ */
+export const AFTER_CALL_POLES: readonly RouteKey[] = ["SANTE_ALM", "AUTO_ALM"];
+
+export function afterCallPoleActive(pole: RouteKey | null): boolean {
+  return !!pole && AFTER_CALL_POLES.includes(pole);
+}

@@ -10,12 +10,12 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { badRequest, handleApiError, readJson, requireRole } from "@/lib/api";
-import { ROUTE_KEYS, ROUTE_LABEL, isRouteKey, routeKeyFor, type RouteKey } from "@/lib/azzurRouting";
+import { ROUTE_LABEL, isRouteKey, routeKeyFor, type RouteKey } from "@/lib/azzurRouting";
 import { sendingNumberForPole } from "@/lib/whatsapp/config";
 import { withWhatsAppTables } from "@/lib/whatsapp/tables";
 import { formatAdviserPhone } from "@/lib/whatsapp/welcomeRules";
 import {
-  afterCallKilled, afterCallTemplates, loadAfterCallSettings, poleCanSend, saveAfterCallSettings,
+  AFTER_CALL_POLES, afterCallKilled, afterCallTemplates, loadAfterCallSettings, poleCanSend, saveAfterCallSettings,
 } from "@/lib/whatsapp/afterCall";
 import { AFTER_CALL_KINDS, AFTER_CALL_TEMPLATE, afterCallTemplateBody, type AfterCallKind } from "@/lib/whatsapp/afterCallRules";
 
@@ -29,7 +29,7 @@ async function state() {
     select: { label: true, numeroMasque: true, team: { select: { nom: true } } },
   });
   const poles = await Promise.all(
-    ROUTE_KEYS.map(async (pole: RouteKey) => {
+    AFTER_CALL_POLES.map(async (pole: RouteKey) => {
       const canSend = poleCanSend(pole);
       const lineNumbers = [...new Set(lines.filter((l) => routeKeyFor(l.team?.nom ?? null, l.label) === pole).map((l) => formatAdviserPhone(l.numeroMasque)))];
       let number: { label: string; displayNumber: string } | null = null;
