@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { isDirectReport } from "@/lib/scope";
+import { scheduleAfterCall } from "@/lib/whatsapp/afterCall";
 import {
   badRequest,
   forbidden,
@@ -56,6 +57,10 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
       },
       update: { resultat: resultat.trim(), notes: notes ?? null },
     });
+
+    // Automatic WhatsApp message for this qualification (off by default; runs after the
+    // response and never fails the qualification). Once per call: src/lib/whatsapp/afterCall.ts.
+    scheduleAfterCall(params.id, result.resultat);
 
     return NextResponse.json(result);
   } catch (error) {

@@ -336,6 +336,9 @@ model WaConversation {
   // Phone appointment asked by the client through the welcome: the slot as they wrote it.
   callbackSlot             String?
   callbackSlotAt           DateTime?
+  // Who started the welcome journey: null (the client opened the conversation, PR 24) or
+  // AFTER_CALL (the NRP message sent after a call was qualified, src/lib/whatsapp/afterCall.ts).
+  welcomeSource            String?
 
   owner    User?       @relation("WaConversationOwner", fields: [ownerUserId], references: [id], onDelete: SetNull)
   messages WaMessage[]
@@ -385,6 +388,31 @@ model WaMessage {
 
   @@index([conversationId, createdAt])
   @@map("wa_messages")
+}
+
+// Automatic WhatsApp message sent after an adviser qualified a call (src/lib/whatsapp/afterCall.ts).
+// One row per call at most (callId unique): the claim that stops a second send.
+model WaAfterCall {
+  id             String   @id @default(cuid())
+  callId         String   @unique
+  // CONTRAT | NRP | ORIENTATION
+  kind           String
+  // The qualification that triggered it (CONTRATS, NRP, ORIENTATION, HORS_CIBLE...).
+  resultat       String
+  // Client number as Meta wants it (33612345678), "" when not a French mobile.
+  waId           String   @default("")
+  adviserId      String?
+  pole           String?
+  // PENDING | SENT | SKIPPED | FAILED
+  state          String
+  detail         String?
+  conversationId String?
+  messageId      String?
+  createdAt      DateTime @default(now())
+
+  @@index([waId, createdAt])
+  @@index([createdAt])
+  @@map("wa_after_call")
 }
 
 // Every switch between the main and backup sending numbers (admin only).

@@ -24,6 +24,8 @@
 //   - only inside the client's 24-hour window, from the number the client wrote to;
 //   - OFF by default: switch in /admin/whatsapp/config (setting:whatsappWelcomeEnabled), and
 //     WHATSAPP_WELCOME_DISABLED=1 stops everything whatever the switch says.
+// The same steps answer the NRP message sent after a call (src/lib/whatsapp/afterCall.ts,
+// welcomeSource AFTER_CALL), under that feature's own switch.
 // It runs after Meta has its answer (waitUntil) and never throws: a failure here can not
 // break the webhook, the AZZUR fiche, the qualification or anything else.
 import { waitUntil } from "@vercel/functions";
@@ -34,6 +36,7 @@ import { preview, serviceWindow } from "@/lib/whatsapp/rules";
 import { conversationPole, adviserName } from "@/lib/whatsapp/send";
 import { sendingNumberForPole } from "@/lib/whatsapp/config";
 import { withWhatsAppTables } from "@/lib/whatsapp/tables";
+import { AFTER_CALL_SOURCE, afterCallActive } from "@/lib/whatsapp/afterCall";
 import {
   WELCOME_ASSIGN_MAX_MS, WELCOME_BUTTONS, WELCOME_NEW_CONVERSATION_MS, WELCOME_STEP_MAX_MS,
   askSlotText, cleanSlot, clientFirstName, confirmText, formatAdviserPhone, greetingText, isActiveWelcome, parseWelcomeChoice,
@@ -74,11 +77,12 @@ type Conv = {
   lastInboundPhoneNumberId: string | null;
   welcomeState: string | null;
   welcomeAt: Date | null;
+  welcomeSource: string | null;
 };
 
 const CONV_SELECT = {
   id: true, waId: true, clientName: true, ownerUserId: true, initiatedById: true, createdAt: true,
-  lastInboundAt: true, lastInboundPhoneNumberId: true, welcomeState: true, welcomeAt: true,
+  lastInboundAt: true, lastInboundPhoneNumberId: true, welcomeState: true, welcomeAt: true, welcomeSource: true,
 } as const;
 
 /**
@@ -229,10 +233,22 @@ async function onAnswer(conv: Conv): Promise<void> {
   }
 }
 
+/**
+ * Which journeys may run: the welcome of new clients (its own switch), and the answers to the
+ * NRP message sent after a call (src/lib/whatsapp/afterCall.ts, its own switch).
+ */
+type Allowed = { welcome: boolean; afterCall: boolean };
+
 /** One conversation that just received a client message, or was just assigned. */
-async function runOne(id: string, reason: "inbound" | "assigned"): Promise<void> {
+async function runOne(id: string, reason: "inbound" | "assigned", allowed: Allowed): Promise<void> {
   const conv = await prisma.waConversation.findUnique({ where: { id }, select: CONV_SELECT });
   if (!conv) return;
+  if (conv.welcomeSource === AFTER_CALL_SOURCE) {
+    // Started by the NRP message: only its answers, under the after-call switch.
+    if (allowed.afterCall && reason === "inbound" && (conv.welcomeState === "ASKED" || conv.welcomeState === "ASKED_SLOT")) await onAnswer(conv);
+    return;
+  }
+  if (!allowed.welcome) return;
 
   if (conv.welcomeState === null) {
     if (reason !== "inbound") return;
@@ -272,10 +288,14 @@ async function runOne(id: string, reason: "inbound" | "assigned"): Promise<void>
 /** Runs the welcome for these conversations now (the webhook goes through scheduleWhatsAppWelcome). */
 export async function runWhatsAppWelcome(ids: string[], reason: "inbound" | "assigned"): Promise<void> {
   try {
-    if (welcomeKilled() || !(await loadWelcomeEnabled())) return;
+    const allowed: Allowed = {
+      welcome: !welcomeKilled() && (await loadWelcomeEnabled()),
+      afterCall: await afterCallActive(),
+    };
+    if (!allowed.welcome && !allowed.afterCall) return;
     for (const id of ids) {
       try {
-        await withWhatsAppTables(() => runOne(id, reason));
+        await withWhatsAppTables(() => runOne(id, reason, allowed));
       } catch (error) {
         console.error(`[whatsapp] welcome ${id}:`, error instanceof Error ? error.message : error);
       }

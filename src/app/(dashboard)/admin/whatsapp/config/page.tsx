@@ -9,6 +9,7 @@ import { useCallback, useEffect, useState } from "react";
 import { fetchJson, errorMessage } from "@/lib/fetchJson";
 import WhatsAppAzzurCard from "@/components/ui/WhatsAppAzzurCard";
 import WhatsAppWelcomeCard from "@/components/ui/WhatsAppWelcomeCard";
+import WhatsAppAfterCallCard from "@/components/ui/WhatsAppAfterCallCard";
 
 type Num = { slot: string; pole: string | null; label: string; displayNumber: string; phoneNumberId: string; wabaId: string; configured: boolean };
 type Config = {
@@ -169,6 +170,8 @@ export default function WhatsAppConfigPage() {
           <WhatsAppAzzurCard />
 
           <WhatsAppWelcomeCard />
+
+          <WhatsAppAfterCallCard />
 
           <div className="card p-5">
             <h2 className="font-semibold mb-3">Historique des bascules</h2>
