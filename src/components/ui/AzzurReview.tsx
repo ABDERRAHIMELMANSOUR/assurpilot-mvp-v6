@@ -6,6 +6,7 @@
 // The rules are in src/lib/azzurReview.ts; the server recomputes them on every send.
 import { useCallback, useEffect, useState } from "react";
 import { errorMessage, fetchJson } from "@/lib/fetchJson";
+import SearchSelect from "@/components/ui/SearchSelect";
 
 type Source = { source: string; label: string; calls: number; at?: string };
 type Sources = { today: Source; batches: Source[] };
@@ -126,15 +127,21 @@ export default function AzzurReview({ ready }: { ready: boolean }) {
       <div className="flex flex-wrap items-end gap-3 mb-3">
         <label className="text-xs text-slate-500">
           <span className="block text-xs font-medium text-slate-500 mb-1">Appels à examiner</span>
-          <select value={source} onChange={(e) => { setSource(e.target.value); setReview(null); setDone({}); }}
-            className="px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs bg-white min-w-[280px]">
-            {sources?.batches.map((b) => (
-              <option key={b.source} value={b.source}>
-                Import : {b.label} — {b.at ? new Date(b.at).toLocaleString("fr-FR") : ""} ({b.calls} appels)
-              </option>
-            ))}
-            {sources && <option value={sources.today.source}>Appels d&apos;aujourd&apos;hui ({sources.today.calls})</option>}
-          </select>
+          <SearchSelect
+            aria-label="Appels à examiner"
+            size="sm"
+            className="min-w-[280px]"
+            searchPlaceholder="Rechercher un import…"
+            value={source}
+            onChange={(v) => { setSource(v); setReview(null); setDone({}); }}
+            options={[
+              ...(sources?.batches ?? []).map((b) => ({
+                value: b.source,
+                label: `Import : ${b.label} — ${b.at ? new Date(b.at).toLocaleString("fr-FR") : ""} (${b.calls} appels)`,
+              })),
+              ...(sources ? [{ value: sources.today.source, label: `Appels d'aujourd'hui (${sources.today.calls})` }] : []),
+            ]}
+          />
         </label>
         <label className="inline-flex items-center gap-2 text-xs text-slate-600 pb-1.5 cursor-pointer select-none">
           <input type="checkbox" checked={includeHistory}

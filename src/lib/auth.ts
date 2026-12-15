@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import type { AppRole } from "@/types/next-auth";
 import { TwoFactorError, checkSignInCode, sessionPassesTwoFactor } from "@/lib/twoFactor";
 import { checkLoginTicket, issueLoginTicket, turnstileEnabled, verifyTurnstile } from "@/lib/turnstile";
+import { TeamCodeError, checkTeamCode, sessionWithinTeamWindow } from "@/lib/teamCode";
 
 // NextAuth signs its JWTs with NEXTAUTH_SECRET. Without it every request to
 // /api/auth/* fails in production, which surfaces as a 500/502 on Vercel.
@@ -73,6 +74,8 @@ export const authOptions: NextAuthOptions = {
         password: { label: "Mot de passe", type: "password" },
         // Authenticator code (6 digits), only for accounts with 2FA turned on.
         otp: { label: "Code de vérification", type: "text" },
+        // Conseillers: the 6-digit code of their team for today (src/lib/teamCode.ts).
+        teamCode: { label: "Code d'équipe", type: "text" },
         // Cloudflare Turnstile token (step 1), or the ticket the server handed
         // back after step 1 (code step). Ignored when Turnstile is not configured.
         captcha: { label: "Captcha", type: "text" },
@@ -148,6 +151,22 @@ export const authOptions: NextAuthOptions = {
             throw new LoginStepError("CAPTCHA_FAILED");
           }
 
+          // Conseillers: today's team code, Mon–Sat 09:00–18:00 Morocco time, no French holidays. Same
+          // ticket mechanism as the authenticator code below.
+          let workUntil: Date | null;
+          try {
+            workUntil = await checkTeamCode(user, credentials.teamCode, ip);
+          } catch (teamError) {
+            if (teamError instanceof TeamCodeError) {
+              console.error(`[auth] REJECTED: ${email} team code ${teamError.message}`);
+              const retry =
+                captchaOn && (teamError.message === "TEAM_CODE_REQUIRED" || teamError.message === "TEAM_CODE_INVALID");
+              throw new LoginStepError(teamError.message, retry ? issueLoginTicket(user.id) : undefined);
+            }
+            console.error("[auth] DATABASE ERROR during team code check", describeError(teamError));
+            throw new AuthConfigurationError("team code check failed");
+          }
+
           // Second factor, for accounts an administrator put under 2FA. A missing or
           // wrong code comes back with a ticket (when Turnstile is on) so the next
           // try does not need a new Cloudflare check.
@@ -163,7 +182,10 @@ export const authOptions: NextAuthOptions = {
             console.error("[auth] DATABASE ERROR during 2FA check", describeError(tfaError));
             throw new AuthConfigurationError("2fa check failed");
           }
-          console.info(`[auth] OK: ${email} authenticated as ${user.role}${tfa === "ok" ? " with 2FA" : ""}`);
+          console.info(
+            `[auth] OK: ${email} authenticated as ${user.role}` +
+              `${tfa === "ok" ? " with 2FA" : ""}${workUntil ? " with team code" : ""}`
+          );
 
           // Audit trail — must never block a legitimate login if it fails.
           try {
@@ -190,6 +212,7 @@ export const authOptions: NextAuthOptions = {
             teamId: user.teamId,
             superviseurId: user.superviseurId,
             tfa,
+            workUntil: workUntil ? workUntil.getTime() : undefined,
           };
         } catch (error) {
           // Configuration/infrastructure failures are re-thrown so NextAuth
@@ -212,12 +235,15 @@ export const authOptions: NextAuthOptions = {
         token.superviseurId = user.superviseurId ?? null;
         token.tfa = user.tfa ?? "none";
         token.authAt = Date.now();
+        token.workUntil = user.workUntil;
         return token;
       }
       // An open session is closed when an administrator turns 2FA on (or resets
       // it) for the account after this sign-in: the session callback then hands
       // back an empty session, which getServerSession treats as signed out.
       if (!(await sessionPassesTwoFactor(token))) token.revoked = true;
+      // A conseiller's session ends with the day's window (18:00 Morocco time).
+      if (!sessionWithinTeamWindow(token)) token.revoked = true;
       return token;
     },
     async session({ session, token }) {

@@ -5,6 +5,7 @@ import DateFilter, { DateFilterState, buildQueryString } from "@/components/ui/D
 import ScopeFilter, { EMPTY_SCOPE, ScopeFilterState, coachName, useCoaches, withScope } from "@/components/ui/ScopeFilter";
 import StatsSection from "@/components/ui/StatsSection";
 import Link from "next/link";
+import TeamCodeCard from "@/components/ui/TeamCodeCard";
 import { errorMessage } from "@/lib/fetchJson";
 import { TAUX_GLOBAL_FORMULE, formatTaux, tauxGlobal } from "@/lib/rates";
 import { RankMedal } from "@/components/ui/UiIcon";
@@ -79,6 +80,9 @@ export default function AdminPage() {
           <Link href="/admin/appels/nouveau" className="btn btn-primary text-xs">+ Appel manuel</Link>
         </div>
       </div>
+
+      <TeamCodeCard admin />
+
 
       {error && (
         <div className="mb-4 bg-rose-50 border border-rose-200 rounded-xl px-4 py-2.5 text-sm text-rose-700">

@@ -30,6 +30,7 @@ import { ACCEPT, PendingFile, VoiceRecorder, preparePickedFile } from "@/compone
 import { failureHint } from "@/lib/whatsapp/errors";
 import { WELCOME_LABEL, isActiveWelcome, type WelcomeState } from "@/lib/whatsapp/welcomeRules";
 import UiIcon from "@/components/ui/UiIcon";
+import SearchSelect from "@/components/ui/SearchSelect";
 
 type Mode = "conseiller" | "coach" | "admin";
 
@@ -587,20 +588,34 @@ export default function WhatsAppInbox({ mode }: { mode: Mode }) {
             Nouvelle conversation
           </button>
           {mode !== "conseiller" && (
-            <select className="input w-56" value={ownerFilter} onChange={(e) => setOwnerFilter(e.target.value)}>
-              <option value="">{mode === "coach" ? "Toute l'équipe" : "Tous les conseillers"}</option>
-              <option value="__none">Non attribuées</option>
-              {(meta?.assignees ?? []).map((a) => (
-                <option key={a.id} value={a.id}>{a.prenom} {a.nom}</option>
-              ))}
-            </select>
+            <SearchSelect
+              className="w-56"
+              aria-label="Filtrer par conseiller"
+              searchPlaceholder="Rechercher un conseiller…"
+              value={ownerFilter}
+              onChange={setOwnerFilter}
+              active={!!ownerFilter}
+              options={[
+                { value: "", label: mode === "coach" ? "Toute l'équipe" : "Tous les conseillers", pinned: true },
+                { value: "__none", label: "Non attribuées", pinned: true },
+                ...(meta?.assignees ?? []).map((a) => ({ value: a.id, label: `${a.prenom} ${a.nom}` })),
+              ]}
+            />
           )}
-          <select className="input w-48" value={leadFilter} onChange={(e) => setLeadFilter(e.target.value)} title="Leads Meta">
-            <option value="">Tous les clients</option>
-            <option value="ad">Venus d&apos;une pub Meta</option>
-            <option value="todo">Pub Meta à qualifier</option>
-            {LEAD_STATUSES.map((l) => <option key={l} value={l}>{LEAD_LABEL[l]}</option>)}
-          </select>
+          <SearchSelect
+            className="w-48"
+            title="Leads Meta"
+            aria-label="Filtrer les clients"
+            value={leadFilter}
+            onChange={setLeadFilter}
+            active={!!leadFilter}
+            options={[
+              { value: "", label: "Tous les clients", pinned: true },
+              { value: "ad", label: "Venus d'une pub Meta" },
+              { value: "todo", label: "Pub Meta à qualifier" },
+              ...LEAD_STATUSES.map((l) => ({ value: l, label: LEAD_LABEL[l] })),
+            ]}
+          />
           <input className="input w-56" placeholder="Nom ou numéro" value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
       </div>
@@ -721,16 +736,19 @@ export default function WhatsAppInbox({ mode }: { mode: Mode }) {
                   <LeadPanel detail={detail} busy={qualifying} note={leadNote} onQualify={(st) => void qualify(st)} />
                 </div>
                 {detail.canAssign && meta && meta.assignees.length > 0 && (
-                  <select
-                    className="input w-56"
+                  <SearchSelect
+                    className="w-56"
+                    aria-label="Attribuer la conversation"
+                    searchPlaceholder="Rechercher un conseiller…"
                     value={detail.conversation.owner?.id ?? ""}
-                    onChange={(e) => void assign(e.target.value || null)}
-                  >
-                    {mode === "admin" ? <option value="">Non attribuée</option> : !detail.conversation.owner && <option value="">—</option>}
-                    {meta.assignees.map((a) => (
-                      <option key={a.id} value={a.id}>{a.prenom} {a.nom}</option>
-                    ))}
-                  </select>
+                    onChange={(v) => void assign(v || null)}
+                    options={[
+                      ...(mode === "admin"
+                        ? [{ value: "", label: "Non attribuée", pinned: true }]
+                        : !detail.conversation.owner ? [{ value: "", label: "—", pinned: true }] : []),
+                      ...meta.assignees.map((a) => ({ value: a.id, label: `${a.prenom} ${a.nom}` })),
+                    ]}
+                  />
                 )}
               </div>
 
@@ -883,12 +901,17 @@ export default function WhatsAppInbox({ mode }: { mode: Mode }) {
                       </div>
                     )}
                     <div className="space-y-2">
-                      <select className="input w-64" value={templateName} onChange={(e) => setTemplateName(e.target.value)}>
-                        <option value="">Envoyer un modèle…</option>
-                        {usable.map((t) => (
-                          <option key={t.name} value={t.name}>{t.label} ({t.name})</option>
-                        ))}
-                      </select>
+                      <SearchSelect
+                        className="w-64"
+                        aria-label="Envoyer un modèle"
+                        searchPlaceholder="Rechercher un modèle…"
+                        value={templateName}
+                        onChange={setTemplateName}
+                        options={[
+                          { value: "", label: "Envoyer un modèle…", pinned: true },
+                          ...usable.map((t) => ({ value: t.name, label: t.label, hint: `(${t.name})` })),
+                        ]}
+                      />
                       {meta && usable.length === 0 && (
                         <p className="text-[11px] text-amber-700">Aucun modèle approuvé pour le pôle de ce conseiller.</p>
                       )}

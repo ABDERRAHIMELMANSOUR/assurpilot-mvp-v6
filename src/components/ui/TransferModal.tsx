@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { errorMessage, fetchJsonOr } from "@/lib/fetchJson";
+import SearchSelect from "@/components/ui/SearchSelect";
 
 type Conseiller = { id: string; prenom: string; nom: string; team?: { nom: string } | null };
 type TargetsResponse = { entity: string | null; targets: Conseiller[] };
@@ -129,18 +130,14 @@ export default function TransferModal({ call, onClose, onDone }: Props) {
                   </span>
                 )}
               </label>
-              <select
+              <SearchSelect
+                aria-label="Transférer à"
+                placeholder="— Choisir un conseiller —"
+                searchPlaceholder="Rechercher un conseiller…"
                 value={target}
-                onChange={(e) => setTarget(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-brand-400"
-              >
-                <option value="">— Choisir un conseiller —</option>
-                {conseillers.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.prenom} {c.nom}{c.team?.nom ? ` · ${c.team.nom}` : ""}
-                  </option>
-                ))}
-              </select>
+                onChange={setTarget}
+                options={conseillers.map((c) => ({ value: c.id, label: `${c.prenom} ${c.nom}`, hint: c.team?.nom ? `· ${c.team.nom}` : undefined }))}
+              />
               {conseillers.length === 0 && (
                 <p className="text-xs text-amber-600 mt-1">
                   Aucun conseiller disponible{entity ? ` dans l'entité ${entity}` : ""}.
@@ -152,16 +149,16 @@ export default function TransferModal({ call, onClose, onDone }: Props) {
               <label className="block text-sm font-medium text-slate-700 mb-1">
                 Résultat <span className="text-slate-400 font-normal">(optionnel)</span>
               </label>
-              <select
+              <SearchSelect
+                aria-label="Résultat"
+                searchPlaceholder="Rechercher un résultat…"
                 value={resultat}
-                onChange={(e) => setResultat(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-brand-400"
-              >
-                <option value="">— Ne pas qualifier —</option>
-                {options.map((o) => (
-                  <option key={o.id} value={o.value}>{o.label}</option>
-                ))}
-              </select>
+                onChange={setResultat}
+                options={[
+                  { value: "", label: "— Ne pas qualifier —", pinned: true },
+                  ...options.map((o) => ({ value: o.value, label: o.label })),
+                ]}
+              />
             </div>
 
             <div>
