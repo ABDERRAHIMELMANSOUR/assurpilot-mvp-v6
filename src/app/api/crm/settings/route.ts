@@ -51,7 +51,7 @@ export async function GET() {
       numbers(),
       withCrmTables(() => prisma.webLeadReceipt.findMany({ orderBy: { createdAt: "desc" }, take: 30, select: { id: true, createdAt: true, siteCode: true, status: true, outcome: true, detail: true } })),
       withCrmTables(() => prisma.crmAudit.findMany({ orderBy: { createdAt: "desc" }, take: 30 })),
-      withCrmTables(() => prisma.waOptout.count()),
+      withCrmTables(() => prisma.waOptout.count({ where: { NOT: { waId: { startsWith: "d:" } } } })),
     ]);
     return noStore({
       settings, killed: crmWhatsAppKilled(), leadsDisabled: ["1", "true", "yes"].includes((process.env.CRM_LEADS_DISABLED ?? "").trim().toLowerCase()),

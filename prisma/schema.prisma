@@ -615,6 +615,29 @@ model WebLead {
   waStatusAt        DateTime?
   isTest            Boolean   @default(false)
   createdAt         DateTime  @default(now())
+  // SITE (website form, POST /api/leads/web) | META (Meta instant form, src/lib/crm/metaLeads.ts)
+  source            String    @default("SITE")
+  // Meta lead id (leadgen_id): one lead per Meta lead.
+  metaLeadId        String?   @unique
+  // Consent to be CALLED (Meta form's required checkbox). Not a WhatsApp consent.
+  consentCall       Boolean   @default(false)
+  consentCallAt     DateTime?
+  consentCallText   String    @default("")
+  // VERIFIE | IGNORE | "" (not given by Meta)
+  phoneVerified     String    @default("")
+  metaFormId        String    @default("")
+  metaFormName      String    @default("")
+  metaCampaignId    String    @default("")
+  metaCampaignName  String    @default("")
+  metaAdsetId       String    @default("")
+  metaAdsetName     String    @default("")
+  metaAdId          String    @default("")
+  metaAdName        String    @default("")
+  // fb | ig | ...
+  metaPlatform      String    @default("")
+  metaIsOrganic     Boolean   @default(false)
+  // [{ question, answer }] of the form's own questions, in the form's order.
+  answers           Json?
 
   sends CrmWaSend[]
 
@@ -623,6 +646,7 @@ model WebLead {
   @@index([waId])
   @@index([phone])
   @@index([lastContactAt])
+  @@index([source, createdAt])
   @@index([leadRef])
   @@map("web_leads")
 }

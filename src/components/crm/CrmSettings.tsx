@@ -4,6 +4,7 @@
 // STOP list, receipts and audit journal. API: /api/crm/settings, /sites, /test-lead, /optouts.
 import { useCallback, useEffect, useState } from "react";
 import SearchSelect from "@/components/ui/SearchSelect";
+import CrmMetaSettings from "@/components/crm/CrmMetaSettings";
 import { errorMessage, fetchJson } from "@/lib/fetchJson";
 import { FETE_LABELS, PARAM_LABEL, PRODUIT_LABELS } from "@/lib/crm/labels";
 
@@ -184,6 +185,8 @@ export default function CrmSettings() {
           ))}
         </div>
       </div>
+
+      <CrmMetaSettings />
 
       <div className="card p-5 space-y-3">
         <h2 className="font-semibold text-ink">Sites autorisés</h2>

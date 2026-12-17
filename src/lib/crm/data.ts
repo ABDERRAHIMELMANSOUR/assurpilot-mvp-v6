@@ -23,12 +23,18 @@ export type LeadFilters = {
   consent?: "oui" | "non" | null;
   waStatus?: string | null;
   q?: string | null;
+  source?: "SITE" | "META" | null;
+  call?: "oui" | "non" | null;
 };
 
 export function leadWhere(f: LeadFilters): Prisma.WebLeadWhereInput {
   const and: Prisma.WebLeadWhereInput[] = [{ societe: { in: f.societes } }];
   if (f.site) and.push({ siteCode: f.site });
-  if (f.produit === "SANTE" || f.produit === "AUTO") and.push({ produit: f.produit });
+  if (f.produit === "SANTE" || f.produit === "AUTO" || f.produit === "AUTRE") and.push({ produit: f.produit });
+  if (f.source === "META") and.push({ metaLeadId: { not: null } });
+  if (f.source === "SITE") and.push({ source: "SITE" });
+  if (f.call === "oui") and.push({ consentCall: true });
+  if (f.call === "non") and.push({ consentCall: false, metaLeadId: { not: null } });
   if (f.from && /^\d{4}-\d{2}-\d{2}$/.test(f.from)) and.push({ receivedDay: { gte: f.from } });
   if (f.to && /^\d{4}-\d{2}-\d{2}$/.test(f.to)) and.push({ receivedDay: { lte: f.to } });
   if (f.consent === "oui") and.push({ consentWhatsapp: true });
@@ -42,6 +48,9 @@ export function leadWhere(f: LeadFilters): Prisma.WebLeadWhereInput {
       { prenom: { contains: q, mode: "insensitive" } },
       { email: { contains: q, mode: "insensitive" } },
       { site: { contains: q, mode: "insensitive" } },
+      { metaCampaignName: { contains: q, mode: "insensitive" } },
+      { metaFormName: { contains: q, mode: "insensitive" } },
+      { metaAdName: { contains: q, mode: "insensitive" } },
     ];
     if (digits.length >= 4) or.push({ phone: { contains: digits.length === 9 ? `0${digits}` : digits } });
     and.push({ OR: or });
@@ -98,6 +107,10 @@ async function callCounts(phones: string[]): Promise<Map<string, number>> {
 export type LeadRow = {
   id: string; createdAt: string; receivedDay: string; societe: string; produit: string; siteCode: string; site: string;
   name: string; phoneMasked: string; consent: boolean; waStatus: string; calls: number; receivedCount: number; isTest: boolean;
+  /** Meta lead: campaign / form, call consent (null for a website lead: not asked). */
+  meta: { campaign: string; form: string; ad: string; platform: string } | null;
+  consentCall: boolean | null;
+  phoneVerified: string;
 };
 
 export async function listLeads(f: LeadFilters, page = 1, pageSize = 50) {
@@ -110,6 +123,7 @@ export async function listLeads(f: LeadFilters, page = 1, pageSize = 50) {
         select: {
           id: true, createdAt: true, receivedDay: true, societe: true, produit: true, siteCode: true, site: true, prenom: true, nom: true,
           phone: true, waId: true, consentWhatsapp: true, waStatus: true, receivedCount: true, isTest: true,
+          metaLeadId: true, metaCampaignName: true, metaFormName: true, metaAdName: true, metaPlatform: true, consentCall: true, phoneVerified: true,
         },
       }),
     ]);
@@ -119,6 +133,9 @@ export async function listLeads(f: LeadFilters, page = 1, pageSize = 50) {
       siteCode: r.siteCode, site: r.site, name: [r.prenom, r.nom ? `${r.nom.slice(0, 1)}.` : ""].filter(Boolean).join(" ") || "—",
       phoneMasked: maskPhone(r.phone), consent: r.consentWhatsapp, waStatus: live.get(r.id) ?? r.waStatus,
       calls: calls.get(r.phone) ?? 0, receivedCount: r.receivedCount, isTest: r.isTest,
+      meta: r.metaLeadId ? { campaign: r.metaCampaignName, form: r.metaFormName, ad: r.metaAdName, platform: r.metaPlatform } : null,
+      consentCall: r.metaLeadId ? r.consentCall : null,
+      phoneVerified: r.phoneVerified,
     }));
     return { total, page, pageSize, leads };
   });
@@ -130,16 +147,21 @@ export async function leadCounters(societes: Societe[]) {
     const today = parisClock().ymd;
     const weekAgo = addDays(today, -6);
     const scope = { societe: { in: societes }, isTest: false };
-    const [todayByProduct, week, weekConsent, waiting] = await Promise.all([
+    // The WhatsApp consent rate is the websites' (Meta forms do not ask it).
+    const [todayByProduct, week, weekConsent, waiting, todayMeta, weekMeta, weekMetaCall] = await Promise.all([
       prisma.webLead.groupBy({ by: ["produit"], where: { ...scope, receivedDay: today }, _count: { _all: true } }),
-      prisma.webLead.count({ where: { ...scope, receivedDay: { gte: weekAgo } } }),
-      prisma.webLead.count({ where: { ...scope, receivedDay: { gte: weekAgo }, consentWhatsapp: true } }),
+      prisma.webLead.count({ where: { ...scope, source: "SITE", receivedDay: { gte: weekAgo } } }),
+      prisma.webLead.count({ where: { ...scope, source: "SITE", receivedDay: { gte: weekAgo }, consentWhatsapp: true } }),
       prisma.webLead.count({ where: { ...scope, waStatus: "EN_ATTENTE" } }),
+      prisma.webLead.count({ where: { ...scope, metaLeadId: { not: null }, receivedDay: today } }),
+      prisma.webLead.count({ where: { ...scope, metaLeadId: { not: null }, receivedDay: { gte: weekAgo } } }),
+      prisma.webLead.count({ where: { ...scope, metaLeadId: { not: null }, receivedDay: { gte: weekAgo }, consentCall: true } }),
     ]);
     const funnel = await whatsappFunnel(societes, weekAgo);
     const n = (p: string) => todayByProduct.find((r) => r.produit === p)?._count._all ?? 0;
     return {
-      today: n("SANTE") + n("AUTO"), todaySante: n("SANTE"), todayAuto: n("AUTO"),
+      today: todayByProduct.reduce((a, r) => a + r._count._all, 0), todaySante: n("SANTE"), todayAuto: n("AUTO"), todayMeta,
+      metaWeek: weekMeta, metaCallRate: weekMeta ? Math.round((weekMetaCall / weekMeta) * 100) : null,
       consentRate: week ? Math.round((weekConsent / week) * 100) : null,
       delivered: funnel.delivered, waiting,
       responseRate: funnel.delivered ? Math.round((funnel.replied / funnel.delivered) * 100) : null,
@@ -197,6 +219,17 @@ export async function leadFiche(id: string, societes: Societe[]) {
       civilite: lead.civilite, prenom: lead.prenom, nom: lead.nom, phone: lead.phone, email: lead.email, codePostal: lead.codePostal,
       dateNaissance: lead.dateNaissance, consent: lead.consentWhatsapp, consentAt: lead.consentAt?.toISOString() ?? null, consentText: lead.consentText,
       utm: lead.utm, gclid: lead.gclid, details: lead.details, receivedCount: lead.receivedCount, createdAt: lead.createdAt.toISOString(),
+      source: lead.source,
+      meta: lead.metaLeadId
+        ? {
+            leadId: lead.metaLeadId, consentCall: lead.consentCall, consentCallAt: lead.consentCallAt?.toISOString() ?? null,
+            consentCallText: lead.consentCallText, phoneVerified: lead.phoneVerified,
+            form: { id: lead.metaFormId, name: lead.metaFormName }, campaign: { id: lead.metaCampaignId, name: lead.metaCampaignName },
+            adset: { id: lead.metaAdsetId, name: lead.metaAdsetName }, ad: { id: lead.metaAdId, name: lead.metaAdName },
+            platform: lead.metaPlatform, isOrganic: lead.metaIsOrganic,
+            answers: Array.isArray(lead.answers) ? (lead.answers as { question: string; answer: string }[]) : [],
+          }
+        : null,
       lastContactAt: lead.lastContactAt.toISOString(), isTest: lead.isTest, waStatus: live.get(lead.id) ?? lead.waStatus,
       sends: lead.sends.map((s) => ({ kind: s.kind, occasion: s.occasion, state: s.state, detail: s.detail, at: (s.sentAt ?? s.createdAt).toISOString() })),
       upcoming,

@@ -1,5 +1,5 @@
 "use client";
-// src/app/(dashboard)/crm/page.tsx — Relation client › CRM: the ALM and CPA website leads.
+// src/app/(dashboard)/crm/page.tsx — Relation client › CRM: the ALM and CPA website leads and the Meta Lead Ads leads.
 // Tabs: Leads, Statistiques, À venir, Réglages (administrator). Data: /api/crm/*.
 import { useState } from "react";
 import CrmLeads from "@/components/crm/CrmLeads";
@@ -24,7 +24,7 @@ export default function CrmPage() {
     <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto">
       <div className="mb-4">
         <h1 className="page-title">CRM</h1>
-        <p className="page-subtitle">Leads des sites ALM et CPA (Santé, Auto) et messages WhatsApp automatiques.</p>
+        <p className="page-subtitle">Leads des sites ALM et CPA et des formulaires Meta (Santé, Auto), et messages WhatsApp automatiques.</p>
       </div>
       <div className="flex gap-1 border-b border-slate-200 mb-5 overflow-x-auto" role="tablist">
         {tabs.map((t) => (
