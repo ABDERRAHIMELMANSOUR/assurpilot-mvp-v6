@@ -79,12 +79,12 @@ type NavItem = {
 };
 type NavSection = { title?: string; items: NavItem[] };
 
-/** Upcoming modules, shown to administrators as « Bientôt ». Set to false to hide. */
+/** Relation client: the CRM (admin + coaches), and Emailing still « Bientôt » (admin only). */
 const SHOW_UPCOMING_MODULES = true;
 const UPCOMING_MODULES: NavSection = {
   title: "Relation client",
   items: [
-    { href: "/crm",      label: "CRM",      icon: "crm",  soon: true },
+    { href: "/crm",      label: "CRM",      icon: "crm" },
     { href: "/emailing", label: "Emailing", icon: "mail", soon: true },
   ],
 };
@@ -118,6 +118,7 @@ function buildNav(role: string, opts: { hasHistory: boolean; routingUnread: numb
           { href: "/superviseur/whatsapp/dispatching", label: "Dispatching WhatsApp", icon: "route" },
         ],
       },
+      { title: "Relation client", items: [{ href: "/crm", label: "CRM", icon: "crm" }] },
       {
         title: "Équipe",
         items: [

@@ -550,3 +550,174 @@ model TwoFactorLog {
   @@index([userId, createdAt])
   @@map("two_factor_log")
 }
+
+// ── CRM des leads web (Relation client › CRM, src/lib/crm) ─────────────────────────────
+// Tables created on first use by src/lib/crm/tables.ts (same text as prisma/sql/020-crm-web-leads.sql).
+
+// A website allowed to send leads (POST /api/leads/web), bound to ONE société.
+model WebLeadSite {
+  id          String    @id @default(cuid())
+  // Code sent in X-Lead-Site (alm-mutuelle-sante...).
+  code        String    @unique
+  label       String    @default("")
+  // ALM | CPA
+  societe     String
+  // SANTE,AUTO (comma separated)
+  produits    String    @default("SANTE,AUTO")
+  // HMAC secret, AES-256-GCM encrypted (src/lib/crm/sites.ts). Never returned by the API.
+  secretEnc   String
+  isActive    Boolean   @default(true)
+  // Test site: its leads are marked test and never get a WhatsApp message.
+  isTest      Boolean   @default(false)
+  createdById String?
+  createdAt   DateTime  @default(now())
+  revokedAt   DateTime?
+
+  @@map("web_lead_sites")
+}
+
+// One prospect of one société on one day (Paris): same phone the same day = same lead.
+model WebLead {
+  id                String    @id @default(cuid())
+  societe           String
+  produit           String
+  siteCode          String
+  site              String    @default("")
+  page              String    @default("")
+  leadRef           String
+  civilite          String    @default("")
+  prenom            String    @default("")
+  nom               String    @default("")
+  // 0612345678
+  phone             String
+  // 33612345678 when a French mobile, "" otherwise.
+  waId              String    @default("")
+  // MOBILE | FIXE | AUTRE
+  lineType          String
+  email             String    @default("")
+  codePostal        String    @default("")
+  // AAAA-MM-JJ
+  dateNaissance     String?
+  consentWhatsapp   Boolean   @default(false)
+  consentAt         DateTime?
+  consentText       String    @default("")
+  utm               Json?
+  gclid             String    @default("")
+  details           Json?
+  // Paris day of the first reception (AAAA-MM-JJ): the anti-duplicate key with société + phone.
+  receivedDay       String
+  receivedCount     Int       @default(1)
+  lastReceivedAt    DateTime  @default(now())
+  // Last contact FROM the prospect (form or WhatsApp reply): the retention clock starts here.
+  lastContactAt     DateTime  @default(now())
+  // Welcome / WhatsApp state shown in the list (src/lib/crm/rules.ts WA_STATUS).
+  waStatus          String    @default("NON_ENVOYE")
+  waStatusAt        DateTime?
+  isTest            Boolean   @default(false)
+  createdAt         DateTime  @default(now())
+  // SITE (website form, POST /api/leads/web) | META (Meta instant form, src/lib/crm/metaLeads.ts)
+  source            String    @default("SITE")
+  // Meta lead id (leadgen_id): one lead per Meta lead.
+  metaLeadId        String?   @unique
+  // Consent to be CALLED (Meta form's required checkbox). Not a WhatsApp consent.
+  consentCall       Boolean   @default(false)
+  consentCallAt     DateTime?
+  consentCallText   String    @default("")
+  // VERIFIE | IGNORE | "" (not given by Meta)
+  phoneVerified     String    @default("")
+  metaFormId        String    @default("")
+  metaFormName      String    @default("")
+  metaCampaignId    String    @default("")
+  metaCampaignName  String    @default("")
+  metaAdsetId       String    @default("")
+  metaAdsetName     String    @default("")
+  metaAdId          String    @default("")
+  metaAdName        String    @default("")
+  // fb | ig | ...
+  metaPlatform      String    @default("")
+  metaIsOrganic     Boolean   @default(false)
+  // [{ question, answer }] of the form's own questions, in the form's order.
+  answers           Json?
+
+  sends CrmWaSend[]
+
+  @@unique([societe, phone, receivedDay])
+  @@index([societe, createdAt])
+  @@index([waId])
+  @@index([phone])
+  @@index([lastContactAt])
+  @@index([source, createdAt])
+  @@index([leadRef])
+  @@map("web_leads")
+}
+
+// Journal of POST /api/leads/web: never the form's content.
+model WebLeadReceipt {
+  id         String   @id @default(cuid())
+  createdAt  DateTime @default(now())
+  siteCode   String   @default("")
+  // sha256 of the phone (rate limit per number), "" when unreadable.
+  phoneHash  String   @default("")
+  status     Int
+  // CREE | DOUBLON | SIGNATURE | CHAMPS | DEBIT | DESACTIVE | ERREUR
+  outcome    String
+  leadId     String?
+  detail     String   @default("")
+  ipHash     String   @default("")
+
+  @@index([createdAt])
+  @@index([siteCode, createdAt])
+  @@index([phoneHash, createdAt])
+  @@map("web_lead_receipts")
+}
+
+// One automatic WhatsApp message of the CRM (welcome, fête, birthday).
+model CrmWaSend {
+  id            String    @id @default(cuid())
+  leadId        String
+  // BIENVENUE | FETE | ANNIVERSAIRE
+  kind          String
+  // BIENVENUE, NOEL-2026, NOUVEL_AN-2027, ANNIV-2027...
+  occasion      String
+  waId          String
+  templateName  String    @default("")
+  // PENDING | SENT | SKIPPED | FAILED
+  state         String
+  detail        String?
+  messageId     String?
+  createdAt     DateTime  @default(now())
+  sentAt        DateTime?
+
+  lead WebLead @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@unique([leadId, kind, occasion])
+  @@index([waId, createdAt])
+  @@map("crm_wa_sends")
+}
+
+// Numbers that said STOP: no automatic message of any kind (CRM, welcome, after call).
+model WaOptout {
+  id        String   @id @default(cuid())
+  // 33612345678, or "h:" + sha256 for a prospect deleted on request.
+  waId      String   @unique
+  // MESSAGE | BOUTON | RGPD | ADMIN
+  source    String
+  detail    String   @default("")
+  createdAt DateTime @default(now())
+
+  @@map("wa_optouts")
+}
+
+// Who did what in the CRM: deletions on request, exports, settings. No client data.
+model CrmAudit {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  actorId   String?
+  actorName String   @default("")
+  // SUPPRESSION | EXPORT | SITE_CREE | SITE_REVOQUE | REGLAGE | STOP_RETIRE | PURGE
+  action    String
+  detail    String   @default("")
+
+  @@index([createdAt])
+  @@map("crm_audit")
+}

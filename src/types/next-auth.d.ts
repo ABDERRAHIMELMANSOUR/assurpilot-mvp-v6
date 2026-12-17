@@ -13,6 +13,8 @@ declare module "next-auth" {
       role: AppRole;
       teamId: string | null;
       superviseurId: string | null;
+      /** "ok" when this session passed the authenticator code (the CRM requires it). */
+      tfa?: "none" | "ok";
     } & DefaultSession["user"];
   }
 

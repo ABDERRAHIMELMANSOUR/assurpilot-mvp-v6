@@ -36,6 +36,7 @@ import { preview, serviceWindow } from "@/lib/whatsapp/rules";
 import { conversationPole, adviserName } from "@/lib/whatsapp/send";
 import { sendingNumberForPole } from "@/lib/whatsapp/config";
 import { withWhatsAppTables } from "@/lib/whatsapp/tables";
+import { isOptedOut } from "@/lib/whatsapp/optout";
 import { AFTER_CALL_SOURCE, afterCallActive } from "@/lib/whatsapp/afterCall";
 import {
   WELCOME_ASSIGN_MAX_MS, WELCOME_BUTTONS, WELCOME_NEW_CONVERSATION_MS, WELCOME_STEP_MAX_MS,
@@ -243,6 +244,13 @@ type Allowed = { welcome: boolean; afterCall: boolean };
 async function runOne(id: string, reason: "inbound" | "assigned", allowed: Allowed): Promise<void> {
   const conv = await prisma.waConversation.findUnique({ where: { id }, select: CONV_SELECT });
   if (!conv) return;
+  // A number on the STOP list never gets an automatic message: the client is left to the adviser.
+  if (conv.welcomeState === null || conv.welcomeState === "WAITING_OWNER" || conv.welcomeState === "ASKED" || conv.welcomeState === "ASKED_SLOT") {
+    if (await isOptedOut(conv.waId)) {
+      await claim(id, conv.welcomeState, conv.welcomeState === null || conv.welcomeState === "WAITING_OWNER" ? "SKIPPED" : "MANUAL", "STOP du client");
+      return;
+    }
+  }
   if (conv.welcomeSource === AFTER_CALL_SOURCE) {
     // Started by the NRP message: only its answers, under the after-call switch.
     if (allowed.afterCall && reason === "inbound" && (conv.welcomeState === "ASKED" || conv.welcomeState === "ASKED_SLOT")) await onAnswer(conv);
