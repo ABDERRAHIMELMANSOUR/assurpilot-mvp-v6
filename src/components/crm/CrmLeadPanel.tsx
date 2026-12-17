@@ -4,13 +4,22 @@
 // administrator, deletion on the prospect's request.
 import { useEffect, useState } from "react";
 import { errorMessage, fetchJson } from "@/lib/fetchJson";
-import { FETE_LABELS, PRODUIT_LABELS, SEND_KIND_LABEL, SEND_STATE_LABEL, WA_STATUS_LABEL, WA_STATUS_TONE } from "@/lib/crm/labels";
+import {
+  FETE_LABELS, PHONE_VERIFIED_LABEL, PLATFORM_LABELS, PRODUIT_LABELS, SEND_KIND_LABEL, SEND_STATE_LABEL, WA_STATUS_LABEL, WA_STATUS_TONE,
+} from "@/lib/crm/labels";
+
+type MetaFiche = {
+  leadId: string; consentCall: boolean; consentCallAt: string | null; consentCallText: string; phoneVerified: string;
+  form: { id: string; name: string }; campaign: { id: string; name: string }; adset: { id: string; name: string }; ad: { id: string; name: string };
+  platform: string; isOrganic: boolean; answers: { question: string; answer: string }[];
+};
 
 type Fiche = {
   id: string; societe: string; produit: string; siteCode: string; site: string; page: string;
   civilite: string; prenom: string; nom: string; phone: string; email: string; codePostal: string; dateNaissance: string | null;
   consent: boolean; consentAt: string | null; consentText: string; utm: Record<string, string> | null; gclid: string;
   details: Record<string, unknown> | null; receivedCount: number; createdAt: string; lastContactAt: string; isTest: boolean; waStatus: string;
+  source: string; meta: MetaFiche | null;
   sends: { kind: string; occasion: string; state: string; detail: string | null; at: string }[];
   upcoming: { kind: string; label: string; day: string }[];
   conversation: { id: string; owner: string | null; messages: { id: string; direction: string; body: string; at: string; status: string; auto: boolean }[] } | null;
@@ -21,7 +30,7 @@ const dt = (iso: string) =>
   new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", dateStyle: "short", timeStyle: "short" }).format(new Date(iso));
 const day = (ymd: string) => new Intl.DateTimeFormat("fr-FR", { timeZone: "UTC", weekday: "short", day: "2-digit", month: "long" }).format(new Date(`${ymd}T12:00:00Z`));
 const birth = (ymd: string) => ymd.split("-").reverse().join("/");
-const phone = (p: string) => p.replace(/(\d{2})(?=\d)/g, "$1 ");
+const phone = (p: string) => (p.startsWith("meta:") ? "Non renseigné" : p.startsWith("+") ? p : p.replace(/(\d{2})(?=\d)/g, "$1 "));
 const duration = (s: number) => `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, "0")}`;
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
@@ -72,7 +81,11 @@ export default function CrmLeadPanel({ id, isAdmin, onClose, onDeleted }: { id: 
         <div className="card-header sticky top-0 bg-white z-10">
           <div className="min-w-0">
             <h2 className="font-semibold text-ink truncate">{f ? [f.civilite, f.prenom, f.nom].filter(Boolean).join(" ") || "Prospect" : "Fiche"}</h2>
-            {f && <p className="text-xs text-slate-500">{f.societe} · {PRODUIT_LABELS[f.produit] ?? f.produit} · reçu le {dt(f.createdAt)}</p>}
+            {f && (
+              <p className="text-xs text-slate-500">
+                {f.societe} · {PRODUIT_LABELS[f.produit] ?? f.produit} · {f.meta ? "formulaire Meta envoyé" : "reçu"} le {dt(f.createdAt)}
+              </p>
+            )}
           </div>
           <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>Fermer</button>
         </div>
@@ -82,6 +95,21 @@ export default function CrmLeadPanel({ id, isAdmin, onClose, onDeleted }: { id: 
           {!f && !error && <div className="space-y-2">{[0, 1, 2, 3].map((i) => <div key={i} className="skeleton h-6" />)}</div>}
           {f && (
             <>
+              {f.meta && (
+                <div className={`rounded-lg border px-4 py-3 ${f.meta.consentCall ? "border-emerald-200 bg-emerald-50" : "border-rose-200 bg-rose-50"}`}>
+                  <p className={`text-sm font-semibold ${f.meta.consentCall ? "text-emerald-800" : "text-rose-800"}`}>
+                    {f.meta.consentCall ? "Accord pour être rappelé" : "Pas d'accord d'appel : ne pas appeler"}
+                  </p>
+                  {f.meta.consentCall && f.meta.consentCallAt && (
+                    <p className="text-xs text-emerald-800 mt-0.5">Case cochée dans le formulaire Meta le {dt(f.meta.consentCallAt)}</p>
+                  )}
+                  {f.meta.consentCallText && <p className="text-xs text-slate-600 mt-1">« {f.meta.consentCallText} »</p>}
+                  {!f.meta.consentCall && (
+                    <p className="text-xs text-rose-800 mt-0.5">Le prospect n&apos;a pas coché la case, ou son formulaire n&apos;en avait pas.</p>
+                  )}
+                </div>
+              )}
+
               <section>
                 <h3 className="text-sm font-semibold text-ink mb-1">Prospect</h3>
                 {f.isTest && <p className="badge badge-gray mb-2">Lead TEST : aucun message ne part</p>}
@@ -89,6 +117,7 @@ export default function CrmLeadPanel({ id, isAdmin, onClose, onDeleted }: { id: 
                 {f.email && <Row label="E-mail">{f.email}</Row>}
                 {f.codePostal && <Row label="Code postal">{f.codePostal}</Row>}
                 {f.dateNaissance && <Row label="Date de naissance">{birth(f.dateNaissance)}</Row>}
+                {f.meta && <Row label="Vérification SMS">{PHONE_VERIFIED_LABEL[f.meta.phoneVerified] ?? f.meta.phoneVerified}</Row>}
                 <Row label="Consentement WhatsApp">
                   {f.consent ? `Oui${f.consentAt ? `, le ${dt(f.consentAt)}` : ""}` : "Non"}
                   {f.consentText && <span className="block text-xs text-slate-500">« {f.consentText} »</span>}
@@ -99,14 +128,44 @@ export default function CrmLeadPanel({ id, isAdmin, onClose, onDeleted }: { id: 
                 {details.map(([k, v]) => <Row key={k} label={k.replace(/_/g, " ")}>{String(v)}</Row>)}
               </section>
 
-              <section>
+              {f.meta && f.meta.answers.length > 0 && (
+                <section>
+                  <h3 className="text-sm font-semibold text-ink mb-2">Réponses au formulaire</h3>
+                  <dl className="space-y-2">
+                    {f.meta.answers.map((a, i) => (
+                      <div key={i} className="rounded-md bg-slate-50 px-3 py-2">
+                        <dt className="text-xs text-slate-500">{a.question}</dt>
+                        <dd className="text-sm font-medium text-ink">{a.answer}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </section>
+              )}
+
+              {f.meta && (
+                <section>
+                  <h3 className="text-sm font-semibold text-ink mb-1">Publicité Meta</h3>
+                  <Row label="Campagne">{f.meta.campaign.name || f.meta.campaign.id || "—"}</Row>
+                  <Row label="Ensemble de pubs">{f.meta.adset.name || f.meta.adset.id || "—"}</Row>
+                  <Row label="Publicité">{f.meta.ad.name || f.meta.ad.id || "—"}</Row>
+                  <Row label="Formulaire">{f.meta.form.name || f.meta.form.id || "—"}</Row>
+                  <Row label="Plateforme">
+                    {PLATFORM_LABELS[f.meta.platform] ?? (f.meta.platform || "—")}
+                    {f.meta.isOrganic ? " · sans publicité (organique)" : ""}
+                  </Row>
+                  <Row label="Envoyé le">{dt(f.createdAt)}</Row>
+                  <Row label="N° du lead Meta"><span className="tabular text-xs">{f.meta.leadId}</span></Row>
+                </section>
+              )}
+
+              {f.source !== "META" && <section>
                 <h3 className="text-sm font-semibold text-ink mb-1">Origine</h3>
                 <Row label="Site">{f.site || f.siteCode}</Row>
                 {f.page && <Row label="Page">{f.page}</Row>}
                 {utm.map(([k, v]) => <Row key={k} label={k}>{v}</Row>)}
                 {f.gclid && <Row label="gclid">{f.gclid}</Row>}
                 {f.receivedCount > 1 && <Row label="Envois du formulaire">{f.receivedCount} le même jour</Row>}
-              </section>
+              </section>}
 
               <section>
                 <h3 className="text-sm font-semibold text-ink mb-1">Messages automatiques</h3>

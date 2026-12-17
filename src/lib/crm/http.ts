@@ -14,6 +14,8 @@ export function noStore(body: unknown, status = 200) {
 export function filtersFrom(req: NextRequest, access: CrmAccess): LeadFilters {
   const p = req.nextUrl.searchParams;
   const consent = p.get("consent");
+  const source = p.get("source");
+  const call = p.get("call");
   return {
     societes: societesFor(access, p.get("societe")),
     site: p.get("site") || null,
@@ -23,5 +25,7 @@ export function filtersFrom(req: NextRequest, access: CrmAccess): LeadFilters {
     consent: consent === "oui" || consent === "non" ? consent : null,
     waStatus: p.get("wa") || null,
     q: p.get("q") || null,
+    source: source === "SITE" || source === "META" ? source : null,
+    call: call === "oui" || call === "non" ? call : null,
   };
 }

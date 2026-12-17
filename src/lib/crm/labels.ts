@@ -23,7 +23,11 @@ export const WA_STATUS_TONE: Record<string, string> = {
   EN_ATTENTE: "badge-yellow", ECHEC: "badge-red", STOP: "badge-red",
 };
 
-export const PRODUIT_LABELS: Record<string, string> = { SANTE: "Santé", AUTO: "Auto" };
+export const PRODUIT_LABELS: Record<string, string> = { SANTE: "Santé", AUTO: "Auto", AUTRE: "Non classé" };
+
+/** Meta Lead Ads (src/lib/crm/metaLeadRules.ts). */
+export const PLATFORM_LABELS: Record<string, string> = { fb: "Facebook", ig: "Instagram", msg: "Messenger", an: "Audience Network", wa: "WhatsApp" };
+export const PHONE_VERIFIED_LABEL: Record<string, string> = { VERIFIE: "Vérifié par SMS", IGNORE: "Vérification SMS ignorée", "": "Non transmise par Meta" };
 
 export const SEND_KIND_LABEL: Record<string, string> = { BIENVENUE: "Bienvenue", FETE: "Fête", ANNIVERSAIRE: "Anniversaire" };
 export const SEND_STATE_LABEL: Record<string, string> = { SENT: "Envoyé", SKIPPED: "Non envoyé", FAILED: "Refusé par Meta", PENDING: "En cours" };

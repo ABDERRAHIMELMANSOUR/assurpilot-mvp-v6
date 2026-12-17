@@ -8,8 +8,9 @@ import type { SessionUser } from "@/lib/api";
 import { withCrmTables } from "@/lib/crm/tables";
 import { RECEIPT_RETENTION_DAYS, RETENTION_DAYS } from "@/lib/crm/rules";
 import { hashedOptoutKey, recordOptout, removeOptout } from "@/lib/whatsapp/optout";
+import { deletedPhoneKey } from "@/lib/crm/metaLeadRules";
 
-export type AuditAction = "SUPPRESSION" | "EXPORT" | "SITE_CREE" | "SITE_REVOQUE" | "REGLAGE" | "STOP_RETIRE" | "PURGE";
+export type AuditAction = "SUPPRESSION" | "EXPORT" | "SITE_CREE" | "SITE_REVOQUE" | "REGLAGE" | "STOP_RETIRE" | "PURGE" | "IMPORT_META";
 
 async function actorName(user: SessionUser | null): Promise<string> {
   if (!user) return "système";
@@ -38,6 +39,8 @@ export async function deleteOnRequest(leadId: string, user: SessionUser, alsoMes
     if (!lead) return null;
     const leads = await prisma.webLead.deleteMany({ where: { phone: lead.phone } });
     let messages = 0;
+    // Meta still holds the lead for up to 90 days: its import must not bring the prospect back.
+    if (!lead.waId && lead.phone) await recordOptout(deletedPhoneKey(lead.phone), "RGPD", "suppression sur demande");
     if (lead.waId) {
       await removeOptout(lead.waId);
       await recordOptout(hashedOptoutKey(lead.waId), "RGPD", "suppression sur demande");

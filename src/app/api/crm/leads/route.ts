@@ -10,6 +10,8 @@ import { requireCrm } from "@/lib/crm/access";
 import { leadCounters, listLeads } from "@/lib/crm/data";
 import { filtersFrom, noStore } from "@/lib/crm/http";
 import { withCrmTables } from "@/lib/crm/tables";
+import { META_SITE_CODE, META_SITE_LABEL } from "@/lib/crm/metaLeadRules";
+import { metaLeadsConfig } from "@/lib/crm/metaLeads";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -24,6 +26,9 @@ export async function GET(req: NextRequest) {
       leadCounters(f.societes),
       withCrmTables(() => prisma.webLeadSite.findMany({ where: { societe: { in: access.societes } }, select: { code: true, label: true, societe: true }, orderBy: { code: "asc" } })),
     ]);
+    // The Meta forms are one more "site" of the filter, for the société they are imported into.
+    const meta = metaLeadsConfig();
+    if (access.societes.includes(meta.societe)) sites.push({ code: META_SITE_CODE, label: META_SITE_LABEL, societe: meta.societe });
     return noStore({ ...list, counters, sites, isAdmin: access.isAdmin, societes: access.societes });
   } catch (error) {
     return handleApiError(error, "crm leads");

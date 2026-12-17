@@ -2,7 +2,7 @@
 //
 // Creates the CRM tables on first use, like the WhatsApp tables (src/lib/whatsapp/tables.ts),
 // so the module works without anyone running SQL by hand. CREATE ... IF NOT EXISTS only.
-// Same text as prisma/sql/020-crm-web-leads.sql.
+// Same text as prisma/sql/020-crm-web-leads.sql followed by 021-crm-meta-leads.sql.
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 
@@ -126,10 +126,29 @@ ALTER TABLE public."web_leads" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public."web_lead_receipts" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public."crm_wa_sends" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public."wa_optouts" ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public."crm_audit" ENABLE ROW LEVEL SECURITY;`;
+ALTER TABLE public."crm_audit" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public."web_leads" ADD COLUMN IF NOT EXISTS "source" TEXT NOT NULL DEFAULT 'SITE';
+ALTER TABLE public."web_leads" ADD COLUMN IF NOT EXISTS "metaLeadId" TEXT;
+ALTER TABLE public."web_leads" ADD COLUMN IF NOT EXISTS "consentCall" BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE public."web_leads" ADD COLUMN IF NOT EXISTS "consentCallAt" TIMESTAMP(3);
+ALTER TABLE public."web_leads" ADD COLUMN IF NOT EXISTS "consentCallText" TEXT NOT NULL DEFAULT '';
+ALTER TABLE public."web_leads" ADD COLUMN IF NOT EXISTS "phoneVerified" TEXT NOT NULL DEFAULT '';
+ALTER TABLE public."web_leads" ADD COLUMN IF NOT EXISTS "metaFormId" TEXT NOT NULL DEFAULT '';
+ALTER TABLE public."web_leads" ADD COLUMN IF NOT EXISTS "metaFormName" TEXT NOT NULL DEFAULT '';
+ALTER TABLE public."web_leads" ADD COLUMN IF NOT EXISTS "metaCampaignId" TEXT NOT NULL DEFAULT '';
+ALTER TABLE public."web_leads" ADD COLUMN IF NOT EXISTS "metaCampaignName" TEXT NOT NULL DEFAULT '';
+ALTER TABLE public."web_leads" ADD COLUMN IF NOT EXISTS "metaAdsetId" TEXT NOT NULL DEFAULT '';
+ALTER TABLE public."web_leads" ADD COLUMN IF NOT EXISTS "metaAdsetName" TEXT NOT NULL DEFAULT '';
+ALTER TABLE public."web_leads" ADD COLUMN IF NOT EXISTS "metaAdId" TEXT NOT NULL DEFAULT '';
+ALTER TABLE public."web_leads" ADD COLUMN IF NOT EXISTS "metaAdName" TEXT NOT NULL DEFAULT '';
+ALTER TABLE public."web_leads" ADD COLUMN IF NOT EXISTS "metaPlatform" TEXT NOT NULL DEFAULT '';
+ALTER TABLE public."web_leads" ADD COLUMN IF NOT EXISTS "metaIsOrganic" BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE public."web_leads" ADD COLUMN IF NOT EXISTS "answers" JSONB;
+CREATE UNIQUE INDEX IF NOT EXISTS "web_leads_metaLeadId_key" ON public."web_leads"("metaLeadId");
+CREATE INDEX IF NOT EXISTS "web_leads_source_createdAt_idx" ON public."web_leads"("source", "createdAt");`;
 
 export const CRM_TABLES_HINT =
-  "Les tables du CRM n'ont pas pu être créées (droits insuffisants ?) : exécutez prisma/sql/020-crm-web-leads.sql dans le SQL editor.";
+  "Les tables du CRM n'ont pas pu être créées (droits insuffisants ?) : exécutez prisma/sql/020-crm-web-leads.sql puis 021-crm-meta-leads.sql dans le SQL editor.";
 
 let ready: Promise<void> | null = null;
 
