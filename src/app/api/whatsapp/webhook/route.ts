@@ -14,7 +14,9 @@ import { NextResponse } from "next/server";
 import { waitUntil } from "@vercel/functions";
 import { fetchMediaBatch } from "@/lib/whatsapp/media";
 import { scheduleWhatsAppAzzur } from "@/lib/whatsapp/azzur";
-import { scheduleWhatsAppWelcome } from "@/lib/whatsapp/welcome";
+import { runWhatsAppWelcome } from "@/lib/whatsapp/welcome";
+import { handleStopMessages } from "@/lib/whatsapp/optout";
+import { touchLeadsOfConversations } from "@/lib/crm/gdpr";
 import type { NextRequest } from "next/server";
 import { timingSafeEqual } from "node:crypto";
 import { appSecret, verifyToken } from "@/lib/whatsapp/config";
@@ -73,8 +75,19 @@ export async function POST(req: NextRequest) {
     if (media.length) waitUntil(fetchMediaBatch(media));
     // AZZUR fiche (ALM Santé) for a client who wrote, when switched on: also after the answer.
     scheduleWhatsAppAzzur(conversations);
-    // Automatic welcome of a new client on behalf of their adviser (off unless switched on).
-    scheduleWhatsAppWelcome(conversations);
+    // STOP first (list + confirmation), then the CRM's retention clock, then the automatic
+    // welcome of a new client on behalf of their adviser (off unless switched on): in this order,
+    // so a STOP is never answered by a welcome.
+    const ids = Array.from(new Set(conversations));
+    if (ids.length) {
+      waitUntil(
+        (async () => {
+          await handleStopMessages(ids);
+          await touchLeadsOfConversations(ids);
+          await runWhatsAppWelcome(ids, "inbound");
+        })()
+      );
+    }
     return NextResponse.json({ ok: true, ...report });
   } catch (error) {
     // A 5xx makes Meta retry later, which is what we want on a database hiccup.

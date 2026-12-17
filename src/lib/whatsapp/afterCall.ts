@@ -30,6 +30,7 @@ import { DEFAULT_POLE } from "@/lib/whatsapp/azzur";
 import { accessToken, poleNumber, sendingNumberForPole, templateLanguage, waNumber, type WaNumber } from "@/lib/whatsapp/config";
 import { sendMessage } from "@/lib/whatsapp/graph";
 import { preview, renderTemplate } from "@/lib/whatsapp/rules";
+import { isOptedOut } from "@/lib/whatsapp/optout";
 import { withWhatsAppTables } from "@/lib/whatsapp/tables";
 import { fetchFromMeta } from "@/lib/whatsapp/templates";
 import { formatAdviserPhone, isActiveWelcome } from "@/lib/whatsapp/welcomeRules";
@@ -181,6 +182,7 @@ async function runOne(callId: string, settings: AfterCallSettings): Promise<void
   });
   if (blocker || !adviser || !pole) return finish(claim.id, "SKIPPED", blocker ?? "conseiller ou pôle inconnu");
   if (!accessToken()) return finish(claim.id, "SKIPPED", "WHATSAPP_ACCESS_TOKEN manquant");
+  if (await isOptedOut(waId)) return finish(claim.id, "SKIPPED", "STOP du client");
 
   const since = new Date(Date.now() - AFTER_CALL_CLIENT_GAP_MS);
   const already = await prisma.waAfterCall.count({ where: { waId, state: "SENT", createdAt: { gte: since }, id: { not: claim.id } } });

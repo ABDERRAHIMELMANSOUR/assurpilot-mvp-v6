@@ -253,6 +253,7 @@ export const authOptions: NextAuthOptions = {
         session.user.role = token.role;
         session.user.teamId = token.teamId;
         session.user.superviseurId = token.superviseurId;
+        session.user.tfa = token.tfa ?? "none";
       }
       return session;
     },
