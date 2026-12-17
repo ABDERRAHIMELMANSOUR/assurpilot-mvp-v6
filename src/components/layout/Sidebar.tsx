@@ -5,6 +5,7 @@ import { signOut, useSession } from "next-auth/react";
 import { WhatsAppAlertSettings } from "@/components/ui/WhatsAppNotifier";
 import { useEffect, useState } from "react";
 import { useRoutingAlerts } from "@/lib/routingAlerts";
+import { useWhatsAppUnread } from "@/lib/whatsapp/notify";
 
 /**
  * Whether this account was granted the call history (by an administrator). Only
@@ -70,7 +71,12 @@ function Icon({ name, className = "w-[18px] h-[18px]" }: { name: IconName; class
  * module (CRM, emailing …) is a new item or section here, nothing else.
  * `soon` items are shown greyed out with a « Bientôt » tag and are not links.
  */
-type NavItem = { href: string; label: string; icon: IconName; badge?: number; soon?: boolean };
+type NavItem = {
+  href: string; label: string; icon: IconName; soon?: boolean;
+  badge?: number;
+  /** "whatsapp": green, counts conversations with unread client messages. Default: coach actions. */
+  badgeKind?: "whatsapp";
+};
 type NavSection = { title?: string; items: NavItem[] };
 
 /** Relation client: the CRM (admin + coaches), and Emailing still « Bientôt » (admin only). */
@@ -83,8 +89,9 @@ const UPCOMING_MODULES: NavSection = {
   ],
 };
 
-function buildNav(role: string, opts: { hasHistory: boolean; routingUnread: number }): NavSection[] {
-  const { hasHistory, routingUnread } = opts;
+function buildNav(role: string, opts: { hasHistory: boolean; routingUnread: number; whatsappUnread: number }): NavSection[] {
+  const { hasHistory, routingUnread, whatsappUnread } = opts;
+  const wa = { badge: whatsappUnread, badgeKind: "whatsapp" as const };
   const history: NavItem[] = hasHistory
     ? [{ href: "/historique", label: "Historique des appels", icon: "history" }]
     : [];
@@ -107,7 +114,7 @@ function buildNav(role: string, opts: { hasHistory: boolean; routingUnread: numb
       {
         title: "WhatsApp",
         items: [
-          { href: "/superviseur/whatsapp",             label: "WhatsApp équipe",      icon: "chat" },
+          { href: "/superviseur/whatsapp",             label: "WhatsApp équipe",      icon: "chat", ...wa },
           { href: "/superviseur/whatsapp/dispatching", label: "Dispatching WhatsApp", icon: "route" },
         ],
       },
@@ -139,7 +146,7 @@ function buildNav(role: string, opts: { hasHistory: boolean; routingUnread: numb
       {
         title: "WhatsApp",
         items: [
-          { href: "/admin/whatsapp",             label: "Tous les chats WhatsApp", icon: "chat" },
+          { href: "/admin/whatsapp",             label: "Tous les chats WhatsApp", icon: "chat", ...wa },
           { href: "/admin/whatsapp/dispatching", label: "Dispatching WhatsApp",    icon: "route" },
           { href: "/admin/pubs-meta",            label: "Pubs Meta",               icon: "chart" },
         ],
@@ -186,7 +193,7 @@ function buildNav(role: string, opts: { hasHistory: boolean; routingUnread: numb
       items: [
         { href: "/conseiller",          label: "Mes appels",       icon: "phone" },
         { href: "/conseiller/stats",    label: "Mes statistiques", icon: "chart" },
-        { href: "/conseiller/whatsapp", label: "WhatsApp",         icon: "chat" },
+        { href: "/conseiller/whatsapp", label: "WhatsApp",         icon: "chat", ...wa },
         ...history,
       ],
     },
@@ -199,6 +206,9 @@ function NavLink({ item, onNavigate }: { item: NavItem; onNavigate?: () => void 
   const pathname = usePathname();
   const active   = pathname === item.href;
   const badge    = item.badge ?? 0;
+  const badgeLabel = item.badgeKind === "whatsapp"
+    ? `${badge} conversation(s) WhatsApp avec des messages non lus`
+    : `${badge} action(s) de coach non lue(s)`;
 
   if (item.soon) {
     return (
@@ -223,9 +233,10 @@ function NavLink({ item, onNavigate }: { item: NavItem; onNavigate?: () => void 
       <span className="truncate">{item.label}</span>
       {badge > 0 && (
         <span
-          className="ml-auto min-w-[20px] h-5 px-1.5 rounded-full bg-amber-400 text-ink text-[11px] font-semibold flex items-center justify-center"
-          title={`${badge} action(s) de coach non lue(s)`}
-          aria-label={`${badge} action(s) de coach non lue(s)`}
+          className={`ml-auto min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-semibold flex items-center justify-center ${
+            item.badgeKind === "whatsapp" ? "bg-emerald-500 text-white" : "bg-amber-400 text-ink"}`}
+          title={badgeLabel}
+          aria-label={badgeLabel}
         >
           {badge > 99 ? "99+" : badge}
         </span>
@@ -264,13 +275,15 @@ export default function Sidebar() {
   const routingUnread = useRoutingAlerts(role === "ADMINISTRATEUR");
   // Administrators always have the history; others only once granted.
   const hasHistory = useHistoryAccess(!!user && role !== "ADMINISTRATEUR");
+  // Conversations with unread client messages, read by the WhatsApp notifier.
+  const whatsappUnread = useWhatsAppUnread();
 
   // Small screens: the menu is a drawer opened from the top bar.
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
   useEffect(() => { setOpen(false); }, [pathname]);
 
-  const sections = buildNav(role, { hasHistory, routingUnread });
+  const sections = buildNav(role, { hasHistory, routingUnread, whatsappUnread });
   const initials = user?.name?.split(" ").map((n: string) => n[0]).join("").slice(0, 2).toUpperCase();
 
   return (
@@ -286,6 +299,7 @@ export default function Sidebar() {
         >
           <Icon name="menu" className="w-5 h-5" />
           {routingUnread > 0 && <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-amber-500" />}
+          {whatsappUnread > 0 && <span className={`absolute top-1.5 w-2 h-2 rounded-full bg-emerald-500 ${routingUnread > 0 ? "right-4" : "right-1.5"}`} />}
         </button>
       </div>
       {/* Spacer so page content starts below the fixed top bar */}
@@ -330,7 +344,7 @@ export default function Sidebar() {
 
         {/* User info + logout */}
         <div className="px-3 py-3 border-t border-slate-200 flex-shrink-0">
-          <WhatsAppAlertSettings />
+          <WhatsAppAlertSettings isAdmin={role === "ADMINISTRATEUR"} />
           <div className="flex items-center gap-3 rounded-lg px-2 py-2">
             <div className="w-8 h-8 rounded-full bg-ink flex items-center justify-center text-[11px] font-semibold text-white flex-shrink-0">
               {initials}

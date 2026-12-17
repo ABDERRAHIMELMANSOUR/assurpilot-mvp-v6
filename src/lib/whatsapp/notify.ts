@@ -110,3 +110,63 @@ export function setOpenConversation(id: string | null): void {
 export function isOpenAndVisible(id: string): boolean {
   return openConversationId === id && document.visibilityState === "visible";
 }
+
+/* ── Administrators: alerts for the whole platform, or the queue only ──────── */
+const SCOPE_KEY = "assurpilot:whatsapp:alert-scope";
+const SCOPE_EVENT = "assurpilot:whatsapp:alert-scope";
+export type AlertScope = "all" | "queue";
+
+export function alertScope(): AlertScope {
+  try {
+    return localStorage.getItem(SCOPE_KEY) === "queue" ? "queue" : "all";
+  } catch {
+    return "all";
+  }
+}
+
+export function setAlertScope(scope: AlertScope): void {
+  try {
+    localStorage.setItem(SCOPE_KEY, scope);
+  } catch {
+    // Not kept: applies to this page only.
+  }
+  window.dispatchEvent(new CustomEvent(SCOPE_EVENT, { detail: scope }));
+}
+
+/** The administrator's alert switch, shared by the sidebar, the notifier and other tabs. */
+export function useAlertScope(): [AlertScope, (scope: AlertScope) => void] {
+  const [scope, setScope] = useState<AlertScope>("all");
+  useEffect(() => {
+    setScope(alertScope());
+    const local = (e: Event) => setScope((e as CustomEvent<AlertScope>).detail);
+    const other = (e: StorageEvent) => { if (e.key === SCOPE_KEY) setScope(e.newValue === "queue" ? "queue" : "all"); };
+    window.addEventListener(SCOPE_EVENT, local);
+    window.addEventListener("storage", other);
+    return () => {
+      window.removeEventListener(SCOPE_EVENT, local);
+      window.removeEventListener("storage", other);
+    };
+  }, []);
+  return [scope, setAlertScope];
+}
+
+/* ── Unread conversations, for the badge of the WhatsApp menu entry ───────── */
+const UNREAD_EVENT = "assurpilot:whatsapp:unread";
+let lastUnread = 0;
+
+export function announceWhatsAppUnread(count: number): void {
+  lastUnread = count;
+  window.dispatchEvent(new CustomEvent<number>(UNREAD_EVENT, { detail: count }));
+}
+
+/** The count the notifier last read from the server. */
+export function useWhatsAppUnread(): number {
+  const [count, setCount] = useState(0);
+  useEffect(() => {
+    setCount(lastUnread);
+    const handler = (e: Event) => setCount((e as CustomEvent<number>).detail);
+    window.addEventListener(UNREAD_EVENT, handler);
+    return () => window.removeEventListener(UNREAD_EVENT, handler);
+  }, []);
+  return count;
+}
