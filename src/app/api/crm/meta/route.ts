@@ -31,6 +31,7 @@ async function state() {
     pageId: cfg.pageId,
     societe: cfg.societe,
     hasToken: !!cfg.token,
+    ownToken: cfg.ownToken,
     hasVerifyToken: !!cfg.verifyToken,
     hasAppSecret: !!cfg.appSecret,
     webhookUrl: base ? `${base}/api/meta/leads/webhook` : "/api/meta/leads/webhook",
@@ -55,7 +56,7 @@ export async function POST(req: NextRequest) {
     const body = (await readJson(req).catch(() => ({}))) as { days?: unknown };
     const days = Number(body?.days);
     const cfg = metaLeadsConfig();
-    if (!cfg.configured) return noStore({ error: "META_LEADS_PAGE_ID et META_LEADS_ACCESS_TOKEN à renseigner dans Vercel" }, 400);
+    if (!cfg.configured) return noStore({ error: "Aucun jeton Meta : META_LEADS_ACCESS_TOKEN à renseigner dans Vercel" }, 400);
     if (cfg.disabled) return noStore({ error: "Import coupé (META_LEADS_DISABLED)" }, 400);
     const report = await syncMetaLeads(Number.isFinite(days) && days >= 1 ? { days: Math.min(90, Math.round(days)) } : {});
     await audit(access.user, "IMPORT_META", `import Meta${days ? ` ${Math.min(90, Math.round(days))} j` : ""} : ${report?.created ?? 0} créé(s), ${report?.errors.length ?? 0} erreur(s)`);

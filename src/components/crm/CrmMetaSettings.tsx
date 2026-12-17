@@ -7,7 +7,7 @@ import { errorMessage, fetchJson } from "@/lib/fetchJson";
 
 type Report = { at: string; since: string; forms: number; read: number; created: number; merged: number; already: number; deleted: number; errors: string[]; manual?: boolean };
 type State = {
-  configured: boolean; disabled: boolean; pageId: string; societe: string; hasToken: boolean; hasVerifyToken: boolean; hasAppSecret: boolean;
+  configured: boolean; disabled: boolean; pageId: string; societe: string; hasToken: boolean; ownToken: boolean; hasVerifyToken: boolean; hasAppSecret: boolean;
   webhookUrl: string; last: Report | null; stored: number; last24h: number;
 };
 
@@ -71,7 +71,10 @@ export default function CrmMetaSettings() {
           {s.disabled && <p className="badge badge-red">META_LEADS_DISABLED est défini : aucun import.</p>}
           <div className="grid sm:grid-cols-2 gap-2">
             <Check ok={!!s.pageId} label={s.pageId ? `Page Facebook ${s.pageId} (META_LEADS_PAGE_ID)` : "META_LEADS_PAGE_ID : la Page des formulaires"} />
-            <Check ok={s.hasToken} label="META_LEADS_ACCESS_TOKEN : jeton avec le droit leads_retrieval" />
+            <Check
+              ok={s.ownToken}
+              label={s.ownToken ? "META_LEADS_ACCESS_TOKEN : jeton dédié aux leads" : s.hasToken ? "Jeton Meta existant utilisé (META_LEADS_ACCESS_TOKEN conseillé si Meta refuse)" : "META_LEADS_ACCESS_TOKEN : jeton avec le droit leads_retrieval"}
+            />
             <Check ok={s.hasVerifyToken} label="META_LEADS_VERIFY_TOKEN : code de vérification du webhook" />
             <Check ok={s.hasAppSecret} label="Clé secrète de l'app Meta (META_LEADS_APP_SECRET ou celle de WhatsApp)" />
           </div>
