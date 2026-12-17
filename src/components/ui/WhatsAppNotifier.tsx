@@ -1,27 +1,38 @@
 "use client";
 // src/components/ui/WhatsAppNotifier.tsx
 //
-// Alerts for new WhatsApp messages from clients, on every page of the dashboard:
-// a chime (can be muted), a side pop-up in AssurPilot, and a browser notification
-// when the tab is in the background (once the user has allowed them). A click opens
-// the conversation. Who is alerted is decided by the server
-// (GET /api/whatsapp/notifications): the assigned adviser, and the administrators
-// and coaches for the unassigned queue.
+// Alerts for new WhatsApp messages from clients, on every page of the dashboard,
+// shown like the coach-action alerts (the bell toast at the bottom right, see
+// src/components/ui/Toast.tsx and src/lib/routingAlerts.ts): a chime (can be
+// muted), the toast (a click opens the conversation), a browser notification when
+// the tab is in the background (once the user has allowed them), the number of
+// conversations with unread messages on the WhatsApp menu entry and in the tab
+// title. Who is alerted is decided by the server (GET /api/whatsapp/notifications):
+// the assigned adviser; their coach; the administrators (whole platform, or the
+// queue only with their sidebar switch).
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import {
-  NEW_MESSAGES_EVENT, OPEN_EVENT, firstTimeSeen, isOpenAndVisible, playChime, soundEnabled, unlockAudio, useWhatsAppSound,
+  NEW_MESSAGES_EVENT, OPEN_EVENT, alertScope, announceWhatsAppUnread, firstTimeSeen, isOpenAndVisible, playChime,
+  soundEnabled, unlockAudio, useAlertScope, useWhatsAppSound, useWhatsAppUnread,
 } from "@/lib/whatsapp/notify";
+import { useToast } from "@/components/ui/Toast";
+import { ROUTING_PAGE } from "@/lib/routingAlerts";
 import UiIcon from "@/components/ui/UiIcon";
 
-type Item = { messageId: string; conversationId: string; client: string; text: string; at: string; unassigned: boolean };
+type Item = {
+  messageId: string; conversationId: string; client: string; text: string; at: string;
+  unassigned: boolean; owner: string | null;
+};
 
-const POLL_MS = 15_000;
+/** Same rhythm as the coach-action alerts. */
+const POLL_MS = 10_000;
 /** Meta's timestamp can be a little older than the arrival: ask again over this margin. */
 const OVERLAP_MS = 2 * 60 * 1000;
-const TOAST_MS = 12_000;
-const MAX_TOASTS = 4;
+/** At most this many toasts per round; the rest is summed up in one. */
+const MAX_TOASTS = 3;
+const TITLE_PREFIX = /\(\d+\+? WhatsApp\)\s*/;
 
 const INBOX_PATH: Record<string, string> = {
   CONSEILLER: "/conseiller/whatsapp",
@@ -35,8 +46,9 @@ export default function WhatsAppNotifier() {
   const inbox = INBOX_PATH[role];
   const router = useRouter();
   const pathname = usePathname();
-  const [toasts, setToasts] = useState<Item[]>([]);
-  const [sound, setSound] = useWhatsAppSound();
+  const toast = useToast();
+  const [scope] = useAlertScope();
+  const unread = useWhatsAppUnread();
   const startedAt = useRef<number | null>(null);
   const lastNow = useRef<number | null>(null);
   const shown = useRef(new Set<string>());
@@ -49,11 +61,12 @@ export default function WhatsAppNotifier() {
     } else {
       router.push(`${inbox}?c=${encodeURIComponent(conversationId)}`);
     }
-    setToasts((t) => t.filter((x) => x.conversationId !== conversationId));
   }, [inbox, pathname, router]);
 
   const openRef = useRef(open);
   useEffect(() => { openRef.current = open; }, [open]);
+  const toastRef = useRef(toast);
+  useEffect(() => { toastRef.current = toast; });
 
   // Sound is only allowed after a click on the page.
   useEffect(() => {
@@ -66,9 +79,17 @@ export default function WhatsAppNotifier() {
     };
   }, []);
 
+  // The tab title carries the count, so a waiting client is visible from another
+  // tab. Not on the routing page, whose title already carries the coach actions.
+  useEffect(() => {
+    const base = document.title.replace(TITLE_PREFIX, "");
+    document.title = unread > 0 && !pathname?.startsWith(ROUTING_PAGE) ? `(${unread > 99 ? "99+" : unread} WhatsApp) ${base}` : base;
+  }, [unread, pathname]);
+
   useEffect(() => {
     if (!inbox) return;
     let stopped = false;
+    let busy = false;
 
     const notify = (items: Item[]) => {
       const fresh = items.filter((m) => !shown.current.has(m.messageId));
@@ -79,38 +100,60 @@ export default function WhatsAppNotifier() {
       if (!toShow.length) return;
 
       if (soundEnabled()) playChime();
-      setToasts((t) => [...t, ...toShow].slice(-MAX_TOASTS));
-      toShow.forEach((m) => {
-        setTimeout(() => setToasts((t) => t.filter((x) => x.messageId !== m.messageId)), TOAST_MS);
-      });
+      for (const m of toShow.slice(-MAX_TOASTS)) {
+        toastRef.current.whatsapp({
+          title: m.client,
+          message: m.text,
+          tag: m.unassigned ? "Non attribuée" : m.owner ?? undefined,
+          footer: "Nouveau message WhatsApp · cliquer pour ouvrir",
+          onClick: () => openRef.current(m.conversationId),
+        });
+      }
+      if (toShow.length > MAX_TOASTS) {
+        toastRef.current.whatsapp({
+          title: "WhatsApp",
+          message: `… et ${toShow.length - MAX_TOASTS} autre(s) nouveau(x) message(s)`,
+          footer: "Cliquer pour ouvrir les conversations",
+          onClick: () => { if (inbox) router.push(inbox); },
+        });
+      }
 
       if (document.visibilityState !== "visible" && "Notification" in window && Notification.permission === "granted") {
         for (const m of toShow) {
           try {
-            const n = new Notification(`WhatsApp · ${m.client}${m.unassigned ? " (non attribuée)" : ""}`, {
+            const n = new Notification(`WhatsApp · ${m.client}${m.unassigned ? " (non attribuée)" : m.owner ? ` (${m.owner})` : ""}`, {
               body: m.text,
               tag: `wa-${m.conversationId}`,
             });
             n.onclick = () => { window.focus(); openRef.current(m.conversationId); n.close(); };
           } catch {
-            // Some browsers only allow notifications from a service worker: the pop-up is enough.
+            // Some browsers only allow notifications from a service worker: the toast is enough.
           }
         }
       }
     };
 
     const poll = async () => {
+      if (busy) return;
+      busy = true;
       try {
+        const params = new URLSearchParams();
         const since = lastNow.current === null ? null : Math.max(startedAt.current ?? 0, lastNow.current - OVERLAP_MS);
-        const res = await fetch(`/api/whatsapp/notifications${since === null ? "" : `?since=${new Date(since).toISOString()}`}`, { cache: "no-store" });
+        if (since !== null) params.set("since", new Date(since).toISOString());
+        if (role === "ADMINISTRATEUR" && alertScope() === "queue") params.set("scope", "queue");
+        const qs = params.toString();
+        const res = await fetch(`/api/whatsapp/notifications${qs ? `?${qs}` : ""}`, { cache: "no-store" });
         if (!res.ok || stopped) return;
-        const data = (await res.json()) as { now: string; items: Item[] };
+        const data = (await res.json()) as { now: string; unread?: number; items: Item[] };
         const now = new Date(data.now).getTime();
         if (startedAt.current === null) startedAt.current = now;
         lastNow.current = now;
+        announceWhatsAppUnread(data.unread ?? 0);
         if (data.items.length) notify(data.items);
       } catch {
         // Offline for a moment: the next round catches up (within the overlap).
+      } finally {
+        busy = false;
       }
     };
 
@@ -118,40 +161,16 @@ export default function WhatsAppNotifier() {
     // Keeps running in a background tab (the browser slows it down), for the notifications.
     const timer = setInterval(() => void poll(), POLL_MS);
     return () => { stopped = true; clearInterval(timer); };
-  }, [inbox]);
+    // The admin's switch restarts the round at once (the badge follows it).
+  }, [inbox, role, scope, router]);
 
-  if (!toasts.length) return null;
-
-  return (
-    <div className="fixed top-4 right-4 z-[60] flex flex-col gap-2 w-80 max-w-[calc(100vw-2rem)]" aria-live="polite">
-      {toasts.map((m) => (
-        <div key={m.messageId} className="rounded-xl border border-emerald-200 bg-white shadow-lift overflow-hidden">
-          <button type="button" onClick={() => open(m.conversationId)} className="w-full text-left px-3.5 pt-2.5 pb-2 hover:bg-emerald-50/60">
-            <div className="flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 flex-shrink-0" />
-              <span className="text-sm font-semibold text-slate-900 truncate">{m.client}</span>
-              {m.unassigned && <span className="badge text-[10px] bg-amber-50 text-amber-700 border-amber-200">Non attribuée</span>}
-            </div>
-            <p className="text-sm text-slate-600 mt-0.5 line-clamp-2 break-words">{m.text}</p>
-            <p className="text-[11px] text-emerald-700 mt-1">Nouveau message WhatsApp · cliquer pour ouvrir</p>
-          </button>
-          <div className="flex items-center justify-between border-t border-slate-100 px-3.5 py-1 text-xs text-slate-500">
-            <button type="button" onClick={() => setSound(!sound)} className="hover:text-slate-800" aria-pressed={sound}>
-              <span className="inline-flex items-center gap-1"><UiIcon name={sound ? "bell" : "bellOff"} className="w-3.5 h-3.5" />{sound ? "Son activé" : "Son coupé"}</span>
-            </button>
-            <button type="button" onClick={() => setToasts((t) => t.filter((x) => x.messageId !== m.messageId))} className="hover:text-slate-800" aria-label="Fermer">
-              Fermer
-            </button>
-          </div>
-        </div>
-      ))}
-    </div>
-  );
+  return null;
 }
 
 /** Sidebar controls: the sound switch and the browser notifications permission. */
-export function WhatsAppAlertSettings() {
+export function WhatsAppAlertSettings({ isAdmin = false }: { isAdmin?: boolean }) {
   const [sound, setSound] = useWhatsAppSound();
+  const [scope, setScope] = useAlertScope();
   const [perm, setPerm] = useState<NotificationPermission | "unsupported">("unsupported");
   useEffect(() => { setPerm("Notification" in window ? Notification.permission : "unsupported"); }, []);
 
@@ -166,6 +185,14 @@ export function WhatsAppAlertSettings() {
         title="Son joué à chaque nouveau message WhatsApp d'un client">
         <UiIcon name={sound ? "bell" : "bellOff"} className="w-3.5 h-3.5" />{sound ? "Son WhatsApp activé" : "Son WhatsApp coupé"}
       </button>
+      {isAdmin && (
+        <button type="button" className={cls} onClick={() => setScope(scope === "all" ? "queue" : "all")}
+          title={scope === "all"
+            ? "Vous êtes alerté pour chaque message client de la plateforme. Cliquer pour n'être alerté que pour la file non attribuée et vos conversations."
+            : "Vous n'êtes alerté que pour la file non attribuée et vos conversations. Cliquer pour être alerté pour toute la plateforme."}>
+          <UiIcon name="bell" className="w-3.5 h-3.5" />{scope === "all" ? "Alertes : toute la plateforme" : "Alertes : file seulement"}
+        </button>
+      )}
       {perm === "default" && (
         <button type="button" className={cls} onClick={() => void askPermission()}><UiIcon name="monitor" className="w-3.5 h-3.5" />Activer les notifications du navigateur</button>
       )}
