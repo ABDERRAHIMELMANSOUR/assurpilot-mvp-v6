@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { CALL_USER_SELECT } from "@/lib/selects";
+import { scheduleAfterCall } from "@/lib/whatsapp/afterCall";
 import {
   badRequest,
   handleApiError,
@@ -125,6 +126,10 @@ export async function PUT(req: NextRequest, { params }: RouteContext) {
 
       return tx.call.findUnique({ where: { id: updated.id }, include: CALL_INCLUDE });
     });
+
+    // Same automatic WhatsApp message as a qualification from the call list (no-op when
+    // the switch is off; one message per call at most).
+    if (resultat && updatedCall?.result?.resultat) scheduleAfterCall(updatedCall.id, updatedCall.result.resultat);
 
     return NextResponse.json(updatedCall);
   } catch (error) {
