@@ -282,7 +282,8 @@ export async function syncMetaLeads(opts: { days?: number; now?: Date } = {}): P
   if (opts.days) since = now.getTime() - Math.min(90, opts.days) * 86400_000;
   else {
     const row = await prisma.azzurRoute.findUnique({ where: { key: K.since } });
-    since = row?.url ? Number(row.url) - 3600_000 : now.getTime() - 7 * 86400_000;
+    // The very first run brings in everything Meta still keeps (90 days).
+    since = row?.url ? Number(row.url) - 3600_000 : floor;
   }
   since = Math.max(floor, since);
 
