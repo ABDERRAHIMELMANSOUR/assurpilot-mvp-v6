@@ -9,6 +9,7 @@ type Report = { at: string; since: string; forms: number; read: number; created:
 type State = {
   configured: boolean; disabled: boolean; pageId: string; societe: string; hasToken: boolean; ownToken: boolean; hasVerifyToken: boolean; hasAppSecret: boolean;
   webhookUrl: string; last: Report | null; stored: number; last24h: number;
+  realtime?: { subscribed: boolean; apps: string[]; error?: string };
 };
 
 const dt = (iso: string) => new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", dateStyle: "short", timeStyle: "short" }).format(new Date(iso));
@@ -55,6 +56,23 @@ export default function CrmMetaSettings() {
     }
   }
 
+  async function subscribe() {
+    setBusy(true);
+    setError("");
+    setNote("");
+    try {
+      const r = await fetchJson<State>("/api/crm/meta", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "subscribe" }),
+      });
+      setS(r);
+      setNote(r.realtime?.subscribed ? "Page abonnée : chaque nouveau lead arrive tout de suite." : "Demande envoyée, abonnement non confirmé par Meta.");
+    } catch (err) {
+      setError(errorMessage(err, "Abonnement impossible."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <div className="card p-5 space-y-3">
       <h2 className="font-semibold text-ink">Leads Meta (formulaires instantanés)</h2>
@@ -77,7 +95,12 @@ export default function CrmMetaSettings() {
             />
             <Check ok={s.hasVerifyToken} label="META_LEADS_VERIFY_TOKEN : code de vérification du webhook" />
             <Check ok={s.hasAppSecret} label="Clé secrète de l'app Meta (META_LEADS_APP_SECRET ou celle de WhatsApp)" />
+            <Check
+              ok={!!s.realtime?.subscribed}
+              label={s.realtime?.subscribed ? `Temps réel : Page abonnée (${s.realtime.apps.join(", ")})` : "Temps réel : Page pas encore abonnée au webhook leadgen"}
+            />
           </div>
+          {s.realtime?.error && <p className="text-xs text-rose-700">Abonnement temps réel : {s.realtime.error}</p>}
           <div className="text-sm">
             <span className="text-slate-500">URL du webhook à donner à Meta (objet Page, champ leadgen) :</span>
             <code className="block break-all bg-slate-50 border border-slate-200 rounded px-2 py-1 text-xs mt-1">{s.webhookUrl}</code>
@@ -98,6 +121,9 @@ export default function CrmMetaSettings() {
             </button>
             <button type="button" className="btn btn-secondary btn-sm" disabled={busy || !s.configured || s.disabled} onClick={() => void run(90)}>
               Rattraper les 90 derniers jours
+            </button>
+            <button type="button" className="btn btn-secondary btn-sm" disabled={busy || !s.configured || s.disabled || !s.hasVerifyToken} onClick={() => void subscribe()}>
+              {s.realtime?.subscribed ? "Renouveler l'abonnement temps réel" : "Activer le temps réel"}
             </button>
           </div>
         </>

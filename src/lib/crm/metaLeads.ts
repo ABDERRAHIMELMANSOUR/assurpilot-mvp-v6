@@ -64,11 +64,11 @@ export class MetaError extends Error {
   }
 }
 
-async function rawGraph<T>(token: string, path: string, params: Record<string, string> = {}): Promise<T> {
+async function rawGraph<T>(token: string, path: string, params: Record<string, string> = {}, method: "GET" | "POST" = "GET"): Promise<T> {
   const url = path.startsWith("https://")
     ? path
     : `https://graph.facebook.com/${graphVersion()}/${path}?${new URLSearchParams(params)}`;
-  const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` }, cache: "no-store", signal: AbortSignal.timeout(20_000) });
+  const res = await fetch(url, { method, headers: { Authorization: `Bearer ${token}` }, cache: "no-store", signal: AbortSignal.timeout(20_000) });
   const body = (await res.json().catch(() => ({}))) as T & { error?: { message?: string; code?: number } };
   if (!res.ok || body.error) throw new MetaError(body.error?.message ?? `HTTP ${res.status}`, body.error?.code ?? null);
   return body;
@@ -98,6 +98,33 @@ export async function pageAccessToken(): Promise<string> {
 
 async function graph<T>(path: string, params: Record<string, string> = {}): Promise<T> {
   return rawGraph<T>(await pageAccessToken(), path, params);
+}
+
+// ── Real-time delivery (Page subscription to the app's "leadgen" webhook) ──────────────
+//
+// Meta pushes each new lead to /api/meta/leads/webhook only when (1) the app has a Page webhook
+// with field "leadgen" pointing there (App dashboard, done once by an admin) and (2) the Page is
+// subscribed to the app: POST /{page}/subscribed_apps?subscribed_fields=leadgen with the Page
+// token (needs pages_manage_metadata). The 10-minute import keeps running as a safety net.
+
+export type PageSubscription = { subscribed: boolean; apps: string[]; error?: string };
+
+export async function pageSubscription(): Promise<PageSubscription> {
+  const cfg = metaLeadsConfig();
+  if (!cfg.configured) return { subscribed: false, apps: [] };
+  try {
+    const r = await graph<{ data?: { name?: string; id?: string; subscribed_fields?: string[] }[] }>(`${cfg.pageId}/subscribed_apps`);
+    const apps = (r.data ?? []).filter((a) => (a.subscribed_fields ?? []).includes("leadgen")).map((a) => a.name || a.id || "?");
+    return { subscribed: apps.length > 0, apps };
+  } catch (error) {
+    return { subscribed: false, apps: [], error: error instanceof Error ? error.message : String(error) };
+  }
+}
+
+export async function subscribePage(): Promise<PageSubscription> {
+  const cfg = metaLeadsConfig();
+  await rawGraph<{ success?: boolean }>(await pageAccessToken(), `${cfg.pageId}/subscribed_apps`, { subscribed_fields: "leadgen" }, "POST");
+  return pageSubscription();
 }
 
 const LEAD_FIELDS = "id,created_time,field_data,custom_disclaimer_responses,form_id,ad_id,ad_name,adset_id,adset_name,campaign_id,campaign_name,platform,is_organic";
