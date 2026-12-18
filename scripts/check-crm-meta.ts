@@ -85,6 +85,23 @@ assert.equal(noForm?.answers.length, 2);
 // Invalid id.
 assert.equal(readMetaLead({ ...raw, id: "abc" }, form), null);
 
+// WhatsApp checkbox (its text names WhatsApp): its own consent, never counted as the call consent.
+assert.equal(lead.consentWhatsapp, false);
+const waForm = { ...form, checkboxes: [...(form.checkboxes ?? []), { key: "accord_wa", text: "J'accepte de recevoir la confirmation de ma demande par WhatsApp de la part d'ALM.", is_required: false }] };
+const both = readMetaLead({ ...raw, custom_disclaimer_responses: [{ checkbox_key: "accord_appel", is_checked: "1" }, { checkbox_key: "accord_wa", is_checked: "1" }] }, waForm);
+assert.equal(both?.consentCall, true);
+assert.equal(both?.consentWhatsapp, true);
+assert.match(both?.consentWhatsappText ?? "", /WhatsApp/);
+assert.doesNotMatch(both?.consentCallText ?? "", /WhatsApp/);
+const callOnly = readMetaLead({ ...raw, custom_disclaimer_responses: [{ checkbox_key: "accord_appel", is_checked: "1" }, { checkbox_key: "accord_wa", is_checked: "" }] }, waForm);
+assert.equal(callOnly?.consentCall, true);
+assert.equal(callOnly?.consentWhatsapp, false);
+const waOnly = readMetaLead({ ...raw, custom_disclaimer_responses: [{ checkbox_key: "accord_appel", is_checked: "" }, { checkbox_key: "accord_wa", is_checked: "1" }] }, waForm);
+assert.equal(waOnly?.consentCall, false);
+assert.equal(waOnly?.consentWhatsapp, true);
+// Form unreadable: the WhatsApp box cannot be told apart, so no WhatsApp consent.
+assert.equal(readMetaLead({ ...raw, custom_disclaimer_responses: [{ checkbox_key: "accord_wa", is_checked: "1" }] }, null)?.consentWhatsapp, false);
+
 // SMS verification, when Meta gives it.
 assert.equal(phoneVerificationOf({ id: "1", is_phone_verified: true }), "VERIFIE");
 assert.equal(phoneVerificationOf({ id: "1", phone_verification_status: "skipped" }), "IGNORE");

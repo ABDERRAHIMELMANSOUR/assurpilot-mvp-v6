@@ -9,6 +9,8 @@
 //     chosen option's wording, in the form's order.
 //   - Consent to be called: the form's custom disclaimer checkbox (custom_disclaimer_responses).
 //     A lead whose form had no checkbox, or who left it unchecked, has NO consent: never call.
+//   - Consent to WhatsApp: a checkbox whose text names WhatsApp, ticked. Without it, no
+//     automatic WhatsApp is ever sent to the lead.
 //   - Product: from the campaign, then the form, then the ad set / ad names (Santé / Auto).
 //   - SMS verification: only when Meta says so on the lead; Meta does not always give it.
 import { birthDate, clean, lineTypeOf, nationalPhone, parisClock, sha256, waIdOf, type LineType } from "@/lib/crm/rules";
@@ -68,6 +70,9 @@ export type MetaLeadInput = {
   dateNaissance: string | null;
   consentCall: boolean;
   consentCallText: string;
+  /** The form's WhatsApp checkbox (its text mentions WhatsApp) was ticked. */
+  consentWhatsapp: boolean;
+  consentWhatsappText: string;
   phoneVerified: "VERIFIE" | "IGNORE" | "";
   answers: { question: string; answer: string }[];
   form: { id: string; name: string };
@@ -91,6 +96,11 @@ function truthy(v: unknown): boolean {
   if (typeof v === "number") return v === 1;
   const s = String(v ?? "").trim().toLowerCase();
   return s === "1" || s === "true" || s === "yes" || s === "oui";
+}
+
+/** A form checkbox about WhatsApp messages (its text names WhatsApp), not about calls. */
+export function isWhatsAppBox(text: string | undefined): boolean {
+  return /whats\s*app/i.test(text ?? "");
 }
 
 /** "Marie-Claire Dupont Martin" -> prénom "Marie-Claire", nom "Dupont Martin". */
@@ -198,16 +208,25 @@ export function readMetaLead(raw: MetaLeadRaw, form: MetaForm | null): MetaLeadI
     if (v) answers.push({ question: clean(humanKey(f.name), 200), answer: clean(v.replace(/_/g, " "), 500) });
   }
 
-  // Consent to be called: every required checkbox ticked (all of them when none is marked required).
+  // Consents: a checkbox whose text mentions WhatsApp is the WhatsApp consent; every other
+  // checkbox is about calls. Consent to be called: every required call checkbox ticked (all of
+  // them when none is marked required).
   const responses = raw.custom_disclaimer_responses ?? [];
   const boxes = form?.checkboxes ?? [];
-  const required = boxes.filter((b) => b.is_required !== false);
   const ticked = new Set(responses.filter((r) => truthy(r.is_checked)).map((r) => String(r.checkbox_key ?? "")));
-  const consentCall = responses.length > 0 && (required.length
-    ? required.every((b) => ticked.has(String(b.key ?? "")) || (required.length === 1 && ticked.size > 0))
-    : ticked.size === responses.length);
-  const tickedText = boxes.filter((b) => ticked.has(String(b.key ?? ""))).map((b) => (b.text ?? "").trim()).filter(Boolean);
+  const waKeys = new Set(boxes.filter((b) => isWhatsAppBox(b.text)).map((b) => String(b.key ?? "")));
+  const callBoxes = boxes.filter((b) => !waKeys.has(String(b.key ?? "")));
+  const callResponses = responses.filter((r) => !waKeys.has(String(r.checkbox_key ?? "")));
+  const callTicked = new Set([...ticked].filter((k) => !waKeys.has(k)));
+  const required = callBoxes.filter((b) => b.is_required !== false);
+  const consentCall = callResponses.length > 0 && (required.length
+    ? required.every((b) => callTicked.has(String(b.key ?? "")) || (required.length === 1 && callTicked.size > 0))
+    : callTicked.size === callResponses.length);
+  const tickedText = callBoxes.filter((b) => callTicked.has(String(b.key ?? ""))).map((b) => (b.text ?? "").trim()).filter(Boolean);
   const consentCallText = consentCall ? clean(tickedText.join(" / ") || "Case d'accord d'appel cochée dans le formulaire Meta", 600) : "";
+  const waTicked = boxes.filter((b) => waKeys.has(String(b.key ?? "")) && ticked.has(String(b.key ?? "")));
+  const consentWhatsapp = waTicked.length > 0;
+  const consentWhatsappText = consentWhatsapp ? clean(waTicked.map((b) => (b.text ?? "").trim()).join(" / "), 600) : "";
 
   const formName = clean(form?.name ?? "", 200);
   return {
@@ -223,6 +242,8 @@ export function readMetaLead(raw: MetaLeadRaw, form: MetaForm | null): MetaLeadI
     dateNaissance: metaBirthDate(get("date_of_birth", "dob")),
     consentCall,
     consentCallText,
+    consentWhatsapp,
+    consentWhatsappText,
     phoneVerified: phoneVerificationOf(raw),
     answers,
     form: { id: String(raw.form_id ?? form?.id ?? ""), name: formName },

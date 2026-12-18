@@ -11,9 +11,11 @@
 //   - the administrator's "Rattraper" button (CRM > Réglages): the last 90 days, which is all
 //     Meta keeps.
 //
-// NOTHING is sent to these leads: Meta leads have no WhatsApp consent (consentWhatsapp false,
-// so the CRM's automatic messages skip them) and no call is placed. A lead without the call
-// consent checkbox is shown "Ne pas appeler".
+// No call is ever placed. A lead without the call consent checkbox is shown "Ne pas appeler".
+// WhatsApp: only a lead who ticked the form's WhatsApp checkbox (its text names WhatsApp) gets
+// the CRM's welcome message (src/lib/crm/whatsapp.ts: switch "Bienvenue" ON in CRM > Réglages,
+// approved template per product, hours, STOP list, one automatic message a day). Every other
+// Meta lead gets nothing (consentWhatsapp false).
 //
 // Environment (Vercel):
 //   META_LEADS_PAGE_ID        the Facebook Page owning the forms (digits; default: the ALM Page)
@@ -30,6 +32,7 @@ import { withCrmTables } from "@/lib/crm/tables";
 import { sha256, type Societe } from "@/lib/crm/rules";
 import { graphVersion } from "@/lib/whatsapp/config";
 import { hashedOptoutKey } from "@/lib/whatsapp/optout";
+import { initialWaStatus, scheduleWelcome } from "@/lib/crm/whatsapp";
 import {
   deletedPhoneKey, META_SITE_CODE, META_SITE_LABEL, readMetaLead, type MetaForm, type MetaLeadRaw,
 } from "@/lib/crm/metaLeadRules";
@@ -188,7 +191,7 @@ async function journal(outcome: string, status: number, leadId: string | null, d
   }
 }
 
-/** Stores one Meta lead (already read from Meta). Never sends anything. */
+/** Stores one Meta lead (already read from Meta); starts its welcome only with WhatsApp consent. */
 export async function importMetaLead(raw: MetaLeadRaw, form: MetaForm | null): Promise<ImportOutcome> {
   return withCrmTables(async () => {
     const cfg = metaLeadsConfig();
@@ -236,12 +239,18 @@ export async function importMetaLead(raw: MetaLeadRaw, form: MetaForm | null): P
           receivedCount: { increment: 1 }, lastReceivedAt: lead.createdAt, lastContactAt: new Date(),
           ...(same.metaLeadId ? {} : { ...meta, source: "SITE", metaLeadId: lead.metaLeadId }),
           ...(lead.consentCall ? { consentCall: true, consentCallAt: lead.createdAt, consentCallText: lead.consentCallText } : {}),
+          // The consent is recorded; the lead already there keeps its own welcome state.
+          ...(lead.consentWhatsapp ? { consentWhatsapp: true, consentAt: lead.createdAt, consentText: lead.consentWhatsappText } : {}),
         },
       });
       await journal("DOUBLON", 200, same.id, `meta ${lead.metaLeadId}`, lead.phone);
       return "FUSION";
     }
 
+    const waStatus = await initialWaStatus({
+      isTest: false, consentWhatsapp: lead.consentWhatsapp, lineType: lead.lineType, waId: lead.waId,
+      societe: cfg.societe, produit: lead.produit,
+    });
     try {
       const created = await prisma.webLead.create({
         data: {
@@ -251,14 +260,17 @@ export async function importMetaLead(raw: MetaLeadRaw, form: MetaForm | null): P
           page: lead.form.name, leadRef: `meta:${lead.metaLeadId}`,
           prenom: lead.prenom, nom: lead.nom, phone: phoneKey, waId: lead.waId, lineType: lead.lineType,
           email: lead.email, codePostal: lead.codePostal, dateNaissance: lead.dateNaissance,
-          // No WhatsApp consent was asked in the form: the CRM's automatic messages skip this lead.
-          consentWhatsapp: false, consentAt: null, consentText: "",
+          // WhatsApp only with the form's WhatsApp checkbox ticked.
+          consentWhatsapp: lead.consentWhatsapp,
+          consentAt: lead.consentWhatsapp ? lead.createdAt : null,
+          consentText: lead.consentWhatsappText,
           receivedDay: lead.receivedDay, lastReceivedAt: lead.createdAt, createdAt: lead.createdAt,
-          waStatus: "SANS_CONSENTEMENT", waStatusAt: new Date(),
+          waStatus, waStatusAt: new Date(),
         },
         select: { id: true },
       });
       await journal("CREE", 201, created.id, `meta ${lead.metaLeadId}`, lead.phone);
+      if (waStatus === "EN_ATTENTE") scheduleWelcome(created.id);
       return "CREE";
     } catch (error) {
       // The webhook and the cron at the same second: the other one stored it.
