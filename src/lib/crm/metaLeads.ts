@@ -64,15 +64,40 @@ export class MetaError extends Error {
   }
 }
 
-async function graph<T>(path: string, params: Record<string, string> = {}): Promise<T> {
-  const cfg = metaLeadsConfig();
+async function rawGraph<T>(token: string, path: string, params: Record<string, string> = {}): Promise<T> {
   const url = path.startsWith("https://")
     ? path
     : `https://graph.facebook.com/${graphVersion()}/${path}?${new URLSearchParams(params)}`;
-  const res = await fetch(url, { headers: { Authorization: `Bearer ${cfg.token}` }, cache: "no-store", signal: AbortSignal.timeout(20_000) });
+  const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` }, cache: "no-store", signal: AbortSignal.timeout(20_000) });
   const body = (await res.json().catch(() => ({}))) as T & { error?: { message?: string; code?: number } };
   if (!res.ok || body.error) throw new MetaError(body.error?.message ?? `HTTP ${res.status}`, body.error?.code ?? null);
   return body;
+}
+
+// Meta answers "(#190) This method must be called with a Page Access Token" to a system-user
+// token on the Page's forms and leads. The Page token is derived from the configured token
+// (GET /{page}?fields=access_token, which needs the Page assigned to that system user) and kept
+// in memory for 1 hour. When Meta gives none (the token already is a Page token, or the Page is
+// not assigned), the configured token is used as it is.
+let pageTokenCache: { key: string; at: number; token: string } | null = null;
+
+export async function pageAccessToken(): Promise<string> {
+  const cfg = metaLeadsConfig();
+  const key = `${cfg.pageId}:${cfg.token.slice(-12)}`;
+  if (pageTokenCache && pageTokenCache.key === key && Date.now() - pageTokenCache.at < 3600_000) return pageTokenCache.token;
+  let token = cfg.token;
+  try {
+    const page = await rawGraph<{ access_token?: string }>(cfg.token, encodeURIComponent(cfg.pageId), { fields: "access_token" });
+    if (page.access_token) token = page.access_token;
+  } catch (error) {
+    console.error("[meta-leads] page token:", error instanceof Error ? error.message : error);
+  }
+  pageTokenCache = { key, at: Date.now(), token };
+  return token;
+}
+
+async function graph<T>(path: string, params: Record<string, string> = {}): Promise<T> {
+  return rawGraph<T>(await pageAccessToken(), path, params);
 }
 
 const LEAD_FIELDS = "id,created_time,field_data,custom_disclaimer_responses,form_id,ad_id,ad_name,adset_id,adset_name,campaign_id,campaign_name,platform,is_organic";
