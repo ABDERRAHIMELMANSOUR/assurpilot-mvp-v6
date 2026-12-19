@@ -90,12 +90,21 @@ async function withTables<T>(fn: () => Promise<T>): Promise<T> {
  */
 export async function historyScopeFor(user: Pick<SessionUser, "userId" | "role">): Promise<HistoryScope | null> {
   if (user.role === "ADMINISTRATEUR") return "ALL";
+  // Coaches stay on their own team (decision of 2026-12-19): no global ALM/CPA
+  // history, whatever an old history_access row says. Their team's full history
+  // is on /superviseur (« Tout »).
+  if (!historyGrantableRole(user.role)) return null;
   const [account, grant] = await Promise.all([
     prisma.user.findUnique({ where: { id: user.userId }, select: { isActive: true } }),
     withTables(() => prisma.historyAccess.findUnique({ where: { userId: user.userId } })),
   ]);
   if (!account?.isActive || !grant) return null;
   return isHistoryScope(grant.scope) ? grant.scope : null;
+}
+
+/** Roles an administrator may grant the global history to: conseillers only (coaches: never). */
+export function historyGrantableRole(role: string | null | undefined): boolean {
+  return role === "CONSEILLER";
 }
 
 /** Same, but throws 403 when there is no access. */
@@ -214,7 +223,7 @@ export type HistoryGrantRow = {
 export async function listHistoryGrants(): Promise<HistoryGrantRow[]> {
   const [users, grants] = await Promise.all([
     prisma.user.findMany({
-      where: { role: { not: "ADMINISTRATEUR" } },
+      where: { role: "CONSEILLER" },
       select: { id: true, nom: true, prenom: true, email: true, role: true, isActive: true, team: { select: { nom: true } } },
       orderBy: [{ role: "desc" }, { nom: "asc" }, { prenom: "asc" }],
     }),
@@ -245,6 +254,8 @@ export async function setHistoryGrant(admin: SessionUser, userId: string, scope:
   });
   if (!target) throw notFound("Utilisateur introuvable");
   if (target.role === "ADMINISTRATEUR") throw forbidden("Un administrateur a déjà accès à tout l'historique");
+  // A revocation always goes through (it cleans up old grants); a new grant only for conseillers.
+  if (scope && !historyGrantableRole(target.role)) throw forbidden("Les coachs n'ont pas accès à l'historique global des appels");
 
   if (scope) {
     await withTables(() =>

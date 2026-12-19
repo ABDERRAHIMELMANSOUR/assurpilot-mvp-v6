@@ -50,7 +50,7 @@ export default function HistoriqueAccesPage() {
   const [log, setLog] = useState<LogRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState<string | null>(null);
-  const [role, setRole] = useState("SUPERVISEUR");
+  const [role, setRole] = useState("CONSEILLER");
   const [search, setSearch] = useState("");
 
   const load = useCallback(async () => {
@@ -103,17 +103,16 @@ export default function HistoriqueAccesPage() {
         <p className="page-subtitle">
           Les comptes choisis ici voient tous les mois d&apos;appels de leur périmètre (page « Historique des appels »),
           en lecture seule, avec export CSV. Chaque consultation et chaque export sont journalisés.
-          Les administrateurs y ont toujours accès.
+          Les administrateurs y ont toujours accès. Les coachs n&apos;y ont pas accès : ils voient tout
+          l&apos;historique de leur propre équipe dans leur vue d&apos;ensemble (période « Tout »).
         </p>
       </div>
 
       <div className="card overflow-hidden">
         <div className="p-4 flex flex-wrap items-center gap-3 border-b border-slate-100">
           <select className="input w-auto" value={role} onChange={(e) => setRole(e.target.value)}>
-            <option value="SUPERVISEUR">Coachs</option>
-            <option value="CONSEILLER">Conseillers</option>
+            <option value="CONSEILLER">Tous les conseillers</option>
             <option value="GRANTED">Avec accès ({granted})</option>
-            <option value="">Tous les comptes</option>
           </select>
           <input className="input w-64" placeholder="Rechercher un nom, une équipe…" value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
