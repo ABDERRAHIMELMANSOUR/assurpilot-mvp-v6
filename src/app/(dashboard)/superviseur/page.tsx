@@ -31,7 +31,10 @@ export default function CoachDashboardPage() {
   const fetchStats = useCallback(async () => {
     setLoading(true); setError("");
     try {
-      setStats(await fetchJson("/api/analytics" + buildQueryString(filter)));
+      // « Tout » has no period; the API would fall back to the current month, so it is
+      // asked for explicitly.
+      const qs = filter.period || filter.dateFrom || filter.dateTo ? buildQueryString(filter) : "?period=all";
+      setStats(await fetchJson("/api/analytics" + qs));
     } catch (err) {
       setStats(null);
       setError(errorMessage(err, "Impossible de charger les statistiques."));
@@ -86,7 +89,7 @@ export default function CoachDashboardPage() {
           <h1 className="page-title">Vue d&apos;ensemble — {team?.nom ?? "Équipe"}</h1>
           <p className="page-subtitle">Appels reçus et conseillers de votre équipe</p>
         </div>
-        <DateFilter value={filter} onChange={setFilter} allowAll={false} />
+        <DateFilter value={filter} onChange={setFilter} />
       </div>
 
       <TeamCodeCard />

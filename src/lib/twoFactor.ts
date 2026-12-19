@@ -264,7 +264,7 @@ export async function listTwoFactor(): Promise<TwoFactorRow[]> {
       role: u.role,
       isActive: u.isActive,
       teamName: u.team?.nom ?? null,
-      hasHistoryAccess: u.role === "ADMINISTRATEUR" || granted.has(u.id),
+      hasHistoryAccess: u.role === "ADMINISTRATEUR" || (u.role === "CONSEILLER" && granted.has(u.id)),
       status: statusOf(r),
       confirmedAt: r?.confirmedAt?.toISOString() ?? null,
       lockedUntil: r?.lockedUntil && r.lockedUntil > now ? r.lockedUntil.toISOString() : null,

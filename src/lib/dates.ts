@@ -10,7 +10,7 @@ function parseIsoDate(raw: string, label: string): Date {
 }
 
 /**
- * Builds a Prisma date filter from `?period=today|week|month` or an explicit
+ * Builds a Prisma date filter from `?period=all|today|week|month` or an explicit
  * `?dateFrom=&dateTo=` pair. Returns `undefined` when no filter was requested.
  */
 export function buildDateRange(
@@ -30,6 +30,10 @@ export function buildDateRange(
 
   let startDate: Date | undefined;
   let endDate: Date | undefined;
+
+  // « Tout » asked for explicitly: no date bound at all (a role's history floor,
+  // where the caller applies one, still does).
+  if (period === "all") return undefined;
 
   if (period) {
     const now = new Date();
