@@ -3,7 +3,7 @@ import { useEffect, useState, useCallback } from "react";
 import { useSession } from "next-auth/react";
 import CallsTable, { type DurationSortDir } from "@/components/ui/CallsTable";
 import CallStatusFilter, { withStatus } from "@/components/ui/CallStatusFilter";
-import DateFilter, { DateFilterState, buildQueryString } from "@/components/ui/DateFilter";
+import DateFilter, { DateFilterState, buildQueryStringAll } from "@/components/ui/DateFilter";
 import GroupToggle from "@/components/ui/GroupToggle";
 import { errorMessage } from "@/lib/fetchJson";
 import { withGroup, withParam } from "@/lib/query";
@@ -26,7 +26,7 @@ export default function SuperviseurAppelsPage() {
   // Dropdown statut / résultat and Durée order: applied by the server, over the whole period.
   const [statusChoice, setStatusChoice] = useState("");
   const [durationSort, setDurationSort] = useState<DurationSortDir>(null);
-  const listQuery = withParam(withStatus(buildQueryString(filter), statusChoice), "sort", durationSort ? `duration_${durationSort}` : "");
+  const listQuery = withParam(withStatus(buildQueryStringAll(filter), statusChoice), "sort", durationSort ? `duration_${durationSort}` : "");
 
   const fetchCalls = useCallback(async () => {
     setLoading(true); setError("");
@@ -79,7 +79,7 @@ export default function SuperviseurAppelsPage() {
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <GroupToggle value={grouped} onChange={setGrouped} />
-          <DateFilter value={filter} onChange={setFilter} allowAll={false} />
+          <DateFilter value={filter} onChange={setFilter} />
         </div>
       </div>
 
