@@ -7,6 +7,7 @@ import type { AppRole } from "@/types/next-auth";
 import { TwoFactorError, checkSignInCode, sessionPassesTwoFactor } from "@/lib/twoFactor";
 import { checkLoginTicket, issueLoginTicket, turnstileEnabled, verifyTurnstile } from "@/lib/turnstile";
 import { TeamCodeError, checkTeamCode, sessionWithinTeamWindow } from "@/lib/teamCode";
+import { LoginApprovalError, checkLoginApproval, conseillerLoginMode } from "@/lib/loginApproval";
 
 // NextAuth signs its JWTs with NEXTAUTH_SECRET. Without it every request to
 // /api/auth/* fails in production, which surfaces as a 500/502 on Vercel.
@@ -76,6 +77,9 @@ export const authOptions: NextAuthOptions = {
         otp: { label: "Code de vérification", type: "text" },
         // Conseillers: the 6-digit code of their team for today (src/lib/teamCode.ts).
         teamCode: { label: "Code d'équipe", type: "text" },
+        // Conseillers: the token of their sign-in request, once a responsable or an
+        // administrator accepted it (src/lib/loginApproval.ts).
+        approval: { label: "Demande de connexion", type: "text" },
         // Cloudflare Turnstile token (step 1), or the ticket the server handed
         // back after step 1 (code step). Ignored when Turnstile is not configured.
         captcha: { label: "Captcha", type: "text" },
@@ -151,28 +155,53 @@ export const authOptions: NextAuthOptions = {
             throw new LoginStepError("CAPTCHA_FAILED");
           }
 
-          // Conseillers: today's team code, Mon–Sat 09:00–18:00 Morocco time, no French holidays. Same
-          // ticket mechanism as the authenticator code below.
+          // Conseillers: manual approval by their responsable or an administrator
+          // (default), or today's team code (LOGIN_APPROVAL_DISABLED=1). Both only
+          // Mon–Sat 09:00–18:00 Morocco time, no French holidays.
           let workUntil: Date | null;
-          try {
-            workUntil = await checkTeamCode(user, credentials.teamCode, ip);
-          } catch (teamError) {
-            if (teamError instanceof TeamCodeError) {
-              console.error(`[auth] REJECTED: ${email} team code ${teamError.message}`);
-              const retry =
-                captchaOn && (teamError.message === "TEAM_CODE_REQUIRED" || teamError.message === "TEAM_CODE_INVALID");
-              throw new LoginStepError(teamError.message, retry ? issueLoginTicket(user.id) : undefined);
+          let approvedByHuman = false;
+          if (conseillerLoginMode() === "approval") {
+            try {
+              workUntil = await checkLoginApproval(user, credentials.approval, ip, headerValue(req, "user-agent"));
+              approvedByHuman = workUntil !== null;
+            } catch (approvalError) {
+              if (approvalError instanceof LoginApprovalError) {
+                if (approvalError.message !== "APPROVAL_PENDING") {
+                  console.error(`[auth] REJECTED: ${email} sign-in request ${approvalError.message}`);
+                }
+                // "APPROVAL_PENDING:<token>[:<ticket>]": the token lets the waiting
+                // screen follow the request; the ticket spares a second Cloudflare check.
+                const extra = approvalError.token
+                  ? `${approvalError.token}${captchaOn ? `:${issueLoginTicket(user.id)}` : ""}`
+                  : undefined;
+                throw new LoginStepError(approvalError.message, extra);
+              }
+              console.error("[auth] DATABASE ERROR during sign-in approval", describeError(approvalError));
+              throw new AuthConfigurationError("sign-in approval failed");
             }
-            console.error("[auth] DATABASE ERROR during team code check", describeError(teamError));
-            throw new AuthConfigurationError("team code check failed");
+          } else {
+            try {
+              workUntil = await checkTeamCode(user, credentials.teamCode, ip);
+            } catch (teamError) {
+              if (teamError instanceof TeamCodeError) {
+                console.error(`[auth] REJECTED: ${email} team code ${teamError.message}`);
+                const retry =
+                  captchaOn && (teamError.message === "TEAM_CODE_REQUIRED" || teamError.message === "TEAM_CODE_INVALID");
+                throw new LoginStepError(teamError.message, retry ? issueLoginTicket(user.id) : undefined);
+              }
+              console.error("[auth] DATABASE ERROR during team code check", describeError(teamError));
+              throw new AuthConfigurationError("team code check failed");
+            }
           }
 
           // Second factor, for accounts an administrator put under 2FA. A missing or
           // wrong code comes back with a ticket (when Turnstile is on) so the next
           // try does not need a new Cloudflare check.
+          // A conseiller whose sign-in a responsable or an administrator just accepted
+          // has passed a second factor already: no authenticator code on top.
           let tfa: "none" | "ok";
           try {
-            tfa = await checkSignInCode(user.id, credentials.otp, ip);
+            tfa = approvedByHuman ? "ok" : await checkSignInCode(user.id, credentials.otp, ip);
           } catch (tfaError) {
             if (tfaError instanceof TwoFactorError) {
               console.error(`[auth] REJECTED: ${email} second factor ${tfaError.message}`);
@@ -184,7 +213,7 @@ export const authOptions: NextAuthOptions = {
           }
           console.info(
             `[auth] OK: ${email} authenticated as ${user.role}` +
-              `${tfa === "ok" ? " with 2FA" : ""}${workUntil ? " with team code" : ""}`
+              `${tfa === "ok" ? " with 2FA" : ""}${workUntil ? ` with ${conseillerLoginMode() === "approval" ? "approval" : "team code"}` : ""}`
           );
 
           // Audit trail — must never block a legitimate login if it fails.

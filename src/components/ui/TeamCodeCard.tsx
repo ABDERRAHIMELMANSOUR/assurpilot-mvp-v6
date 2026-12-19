@@ -8,6 +8,8 @@ import { usePolling } from "@/lib/usePolling";
 
 type View = {
   enabled: boolean;
+  /** "approval": conseillers are let in by hand (LoginApprovalsPanel), no code to show. */
+  mode?: "approval" | "team_code" | "off";
   window: { timeZone: string; day: string; open: boolean; closedDay: string | null; opensAt: string; closesAt: string };
   teams: Array<{ superviseurId: string; name: string; teamName: string | null; members: number; code: string }>;
 };
@@ -47,6 +49,7 @@ export default function TeamCodeCard({ admin = false }: { admin?: boolean }) {
     );
   }
   if (!view) return <div className="mb-5 h-20 bg-slate-100 rounded-xl animate-pulse" />;
+  if (view.mode === "approval") return null;
 
   const status = !view.enabled
     ? { text: "Désactivé : les conseillers se connectent avec le mot de passe seul", cls: "bg-slate-100 text-slate-600" }

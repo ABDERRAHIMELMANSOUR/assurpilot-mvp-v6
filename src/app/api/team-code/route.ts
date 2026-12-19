@@ -1,7 +1,7 @@
 // src/app/api/team-code/route.ts
 //
 // Code d'équipe du jour (src/lib/teamCode.ts).
-//   GET   responsable    -> the code of their own team
+//   GET   responsable    -> the code of their own team (+ mode, see src/lib/loginApproval.ts)
 //         administrator  -> the codes of every active responsable's team
 //   POST  administrator  { action: "unlock", userId } -> lift a conseiller's lock
 //                        after too many wrong codes (journaled)
@@ -10,6 +10,7 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { badRequest, handleApiError, notFound, readJson, requireRole } from "@/lib/api";
 import { loadTeamCodes, unlockTeamCode } from "@/lib/teamCode";
+import { conseillerLoginMode } from "@/lib/loginApproval";
 
 export const dynamic = "force-dynamic";
 
@@ -19,7 +20,8 @@ export async function GET() {
   try {
     const user = await requireRole("ADMINISTRATEUR", "SUPERVISEUR");
     const view = await loadTeamCodes(user.role === "ADMINISTRATEUR" ? null : user.userId);
-    return NextResponse.json(view, { headers: NO_STORE });
+    // mode "approval": the codes are not used (manual validation), the card hides itself.
+    return NextResponse.json({ ...view, mode: conseillerLoginMode() }, { headers: NO_STORE });
   } catch (error) {
     return handleApiError(error, "GET /api/team-code");
   }
