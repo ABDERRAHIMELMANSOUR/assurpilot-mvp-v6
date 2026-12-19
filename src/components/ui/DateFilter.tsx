@@ -32,6 +32,14 @@ export function buildQueryString(f: DateFilterState): string {
   return "?" + p.toString();
 }
 
+/**
+ * Same, for views whose API falls back to a default period (the coach's « Ce mois »)
+ * when none is named: « Tout » is then asked for explicitly, as `period=all`.
+ */
+export function buildQueryStringAll(f: DateFilterState): string {
+  return f.period || f.dateFrom || f.dateTo ? buildQueryString(f) : "?period=all";
+}
+
 export default function DateFilter({ value, onChange, allowAll = true }: Props) {
   function setPeriod(period: DateFilterState["period"]) {
     onChange({ period, dateFrom: "", dateTo: "" });

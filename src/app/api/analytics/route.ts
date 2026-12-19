@@ -107,13 +107,9 @@ export async function GET(req: NextRequest) {
     // The role's history floor applies to the figures exactly as it applies to
     // the lists: a coach's dashboard must not total up calls their call log
     // will not show them.
-    //
-    // Exception: a coach's figures cover their OWN team only (ownerWhere below), and
-    // the coach dashboard offers « Tout » over that team's whole history (decision of
-    // 2026-12-19). So no floor for a coach here; their call lists keep theirs.
-    const isCoach = user.role === "SUPERVISEUR";
+    // (A coach has no floor: their figures cover their own team only, ownerWhere below.)
     const startedAtWhere: Prisma.CallWhereInput = {
-      AND: [range ? { startedAt: range } : {}, isCoach ? {} : retentionClause(user.role)],
+      AND: [range ? { startedAt: range } : {}, retentionClause(user.role)],
     };
 
     // Entity (CPA/ALM) and line (Auto/Santé) narrow WHICH CONSEILLERS are

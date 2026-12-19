@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState, useCallback, useRef } from "react";
 import StatCard from "@/components/ui/StatCard";
-import DateFilter, { DateFilterState, buildQueryString } from "@/components/ui/DateFilter";
+import DateFilter, { DateFilterState, buildQueryStringAll } from "@/components/ui/DateFilter";
 import CoachAdvisersTable, { AdviserSettings } from "@/components/ui/CoachAdvisersTable";
 import { errorMessage, fetchJson } from "@/lib/fetchJson";
 import { usePolling } from "@/lib/usePolling";
@@ -31,10 +31,7 @@ export default function CoachDashboardPage() {
   const fetchStats = useCallback(async () => {
     setLoading(true); setError("");
     try {
-      // « Tout » has no period; the API would fall back to the current month, so it is
-      // asked for explicitly.
-      const qs = filter.period || filter.dateFrom || filter.dateTo ? buildQueryString(filter) : "?period=all";
-      setStats(await fetchJson("/api/analytics" + qs));
+      setStats(await fetchJson("/api/analytics" + buildQueryStringAll(filter)));
     } catch (err) {
       setStats(null);
       setError(errorMessage(err, "Impossible de charger les statistiques."));
