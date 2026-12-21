@@ -31,6 +31,7 @@ import { failureHint } from "@/lib/whatsapp/errors";
 import { WELCOME_LABEL, isActiveWelcome, type WelcomeState } from "@/lib/whatsapp/welcomeRules";
 import UiIcon from "@/components/ui/UiIcon";
 import SearchSelect from "@/components/ui/SearchSelect";
+import { REPLY_STATES, REPLY_STATE_LABEL, type ReplyState } from "@/lib/whatsapp/replyStateLabels";
 
 type Mode = "conseiller" | "coach" | "admin";
 
@@ -60,6 +61,8 @@ type ConversationRow = {
   leadStatus: LeadStatus | null;
   callbackSlot?: string | null;
   welcomeState?: WelcomeState | null;
+  /** The client wrote last ("waiting") or read our last message without answering ("seen"). */
+  replyState?: ReplyState | null;
 };
 
 type Message = {
@@ -188,6 +191,11 @@ const STATE_CLASS: Record<ComposerState, string> = {
   template_required: "border-slate-200 text-slate-500",
 };
 
+const REPLY_CLASS: Record<ReplyState, string> = {
+  waiting: "border-rose-200 text-rose-700 bg-rose-50",
+  seen: "border-cyan-200 text-cyan-700 bg-cyan-50",
+};
+
 const LEAD_CLASS: Record<LeadStatus, string> = {
   INTERESSE: "border-emerald-300 text-emerald-800 bg-emerald-50",
   CURIEUX: "border-sky-200 text-sky-700 bg-sky-50",
@@ -294,6 +302,8 @@ export default function WhatsAppInbox({ mode }: { mode: Mode }) {
   }, [q]);
   const [total, setTotal] = useState(0);
   const [leadFilter, setLeadFilter] = useState(""); // "" | ad | todo | INTERESSE | CURIEUX | PAS_INTERESSE
+  const [replyFilter, setReplyFilter] = useState<ReplyState | "">("");
+  const [replyCounts, setReplyCounts] = useState<Record<ReplyState, number> | null>(null);
 
   // Composer
   const [text, setText] = useState("");
@@ -322,9 +332,10 @@ export default function WhatsAppInbox({ mode }: { mode: Mode }) {
     else if (ownerFilter) sp.set("owner", ownerFilter);
     if (debouncedQ.trim()) sp.set("q", debouncedQ.trim());
     if (leadFilter) sp.set("lead", leadFilter);
+    if (replyFilter) sp.set("reply", replyFilter);
     const s = sp.toString();
     return "/api/whatsapp/conversations" + (s ? `?${s}` : "");
-  }, [ownerFilter, debouncedQ, leadFilter]);
+  }, [ownerFilter, debouncedQ, leadFilter, replyFilter]);
 
   // Answers can come back out of order (a poll still running when a filter changes or
   // another conversation is opened). An answer is shown when it is for what is on
@@ -345,11 +356,12 @@ export default function WhatsAppInbox({ mode }: { mode: Mode }) {
     const url = listUrl;
     const current = () => url === listUrlRef.current && seq > listShown.current;
     try {
-      const data = await fetchJson<{ conversations: ConversationRow[]; total?: number }>(url, { signal: timeoutSignal() });
+      const data = await fetchJson<{ conversations: ConversationRow[]; total?: number; replyCounts?: Record<ReplyState, number> }>(url, { signal: timeoutSignal() });
       if (!current()) return;
       listShown.current = seq;
       setRows(data.conversations);
       setTotal(data.total ?? data.conversations.length);
+      setReplyCounts(data.replyCounts ?? null);
       setListError("");
     } catch (err) {
       if (!current()) return;
@@ -627,7 +639,7 @@ export default function WhatsAppInbox({ mode }: { mode: Mode }) {
           me={meta.me}
           assignees={meta.assignees}
           onClose={() => setCreating(false)}
-          onOpened={(id) => { setOwnerFilter(""); setQ(""); setSelectedId(id); void loadList(); }}
+          onOpened={(id) => { setOwnerFilter(""); setQ(""); setReplyFilter(""); setSelectedId(id); void loadList(); }}
         />
       )}
 
@@ -636,6 +648,33 @@ export default function WhatsAppInbox({ mode }: { mode: Mode }) {
       <div className="card overflow-hidden grid grid-cols-1 md:grid-cols-[320px_1fr] min-h-[560px]">
         {/* Conversation list */}
         <div className="border-b md:border-b-0 md:border-r border-slate-200 overflow-y-auto max-h-[70vh]">
+          {/* À répondre: the client wrote last. Vu sans réponse: they read our last message (blue ticks) and did not answer. */}
+          <div className="sticky top-0 z-10 bg-white border-b border-slate-200 px-2 py-2 flex gap-1 overflow-x-auto" role="group" aria-label="Filtrer par réponse">
+            {(["", ...REPLY_STATES] as const).map((s) => {
+              const on = replyFilter === s;
+              const count = s && replyCounts ? replyCounts[s] : null;
+              return (
+                <button
+                  key={s || "all"}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => setReplyFilter(s)}
+                  title={
+                    s === "waiting" ? "Le client a écrit en dernier : personne ne lui a encore répondu"
+                      : s === "seen" ? "Le client a lu notre dernier message (coches bleues) mais n'a pas répondu"
+                      : undefined
+                  }
+                  className={`shrink-0 whitespace-nowrap text-xs px-2 py-1 rounded-full border ${
+                    on ? (s ? REPLY_CLASS[s] + " font-semibold" : "border-slate-300 bg-slate-100 text-slate-800 font-semibold")
+                      : "border-slate-200 text-slate-600 hover:bg-slate-50"
+                  }`}
+                >
+                  {s ? REPLY_STATE_LABEL[s] : "Toutes"}
+                  {count !== null && <span className="ml-1 tabular-nums">{count}</span>}
+                </button>
+              );
+            })}
+          </div>
           {loading && <p className="p-4 text-sm text-slate-500">Chargement…</p>}
           {!loading && rows.length === 0 && <p className="p-4 text-sm text-slate-500">Aucune conversation.</p>}
           {total > rows.length && (
@@ -661,7 +700,7 @@ export default function WhatsAppInbox({ mode }: { mode: Mode }) {
                   <span className="text-[11px] font-semibold bg-emerald-500 text-white rounded-full px-1.5 min-w-[18px] text-center">{c.unreadCount}</span>
                 )}
               </div>
-              <div className="flex items-center gap-1.5 mt-1">
+              <div className="flex flex-wrap items-center gap-1.5 mt-1">
                 {mode !== "conseiller" && <span className="text-[11px] text-slate-500">{fullName(c.owner)}</span>}
                 {mode === "conseiller" && c.initiatedByMe && c.owner?.id !== meta?.me?.id && (
                   <span className="text-[11px] text-slate-500">Suivie par {fullName(c.owner)}</span>
@@ -669,6 +708,9 @@ export default function WhatsAppInbox({ mode }: { mode: Mode }) {
                 <span className={`text-[10px] px-1.5 rounded-full border ${STATE_CLASS[c.composerState]}`}>
                   {COMPOSER_LABEL[c.composerState]}
                 </span>
+                {c.replyState && (
+                  <span className={`text-[10px] px-1.5 rounded-full border ${REPLY_CLASS[c.replyState]}`}>{REPLY_STATE_LABEL[c.replyState]}</span>
+                )}
                 {c.fromAd && !c.leadStatus && (
                   <span className="text-[10px] px-1.5 rounded-full border border-indigo-200 text-indigo-700 bg-indigo-50">Pub Meta</span>
                 )}
