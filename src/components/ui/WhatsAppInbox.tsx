@@ -649,7 +649,7 @@ export default function WhatsAppInbox({ mode }: { mode: Mode }) {
         {/* Conversation list */}
         <div className="border-b md:border-b-0 md:border-r border-slate-200 overflow-y-auto max-h-[70vh]">
           {/* À répondre: the client wrote last. Vu sans réponse: they read our last message (blue ticks) and did not answer. */}
-          <div className="sticky top-0 z-10 bg-white border-b border-slate-200 px-3 py-2 flex flex-wrap gap-1.5" role="group" aria-label="Filtrer par réponse">
+          <div className="sticky top-0 z-10 bg-white border-b border-slate-200 px-2 py-2 flex gap-1 overflow-x-auto" role="group" aria-label="Filtrer par réponse">
             {(["", ...REPLY_STATES] as const).map((s) => {
               const on = replyFilter === s;
               const count = s && replyCounts ? replyCounts[s] : null;
@@ -664,7 +664,7 @@ export default function WhatsAppInbox({ mode }: { mode: Mode }) {
                       : s === "seen" ? "Le client a lu notre dernier message (coches bleues) mais n'a pas répondu"
                       : undefined
                   }
-                  className={`text-xs px-2.5 py-1 rounded-full border ${
+                  className={`shrink-0 whitespace-nowrap text-xs px-2 py-1 rounded-full border ${
                     on ? (s ? REPLY_CLASS[s] + " font-semibold" : "border-slate-300 bg-slate-100 text-slate-800 font-semibold")
                       : "border-slate-200 text-slate-600 hover:bg-slate-50"
                   }`}
