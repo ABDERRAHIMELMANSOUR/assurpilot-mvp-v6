@@ -4,7 +4,10 @@
 //       recent first. Filters: ?owner=<userId> (a coach's adviser, or anyone for an
 //       admin), ?unassigned=1 (admin, coach: the queue), ?q= (number or name),
 //       ?lead=ad (clients from a Meta ad: referral or ad prefilled message) | todo (from an ad, not qualified yet) |
-//       INTERESSE | CURIEUX | PAS_INTERESSE.
+//       INTERESSE | CURIEUX | PAS_INTERESSE,
+//       ?reply=waiting (the client wrote last, no answer yet) | seen (the client read our
+//       last message and has not answered), see src/lib/whatsapp/replyState.ts.
+//       The answer counts both, with every other filter applied, for the filter buttons.
 // POST: "Nouvelle conversation" — write first to a client with an approved template.
 //       { phone, clientName?, ownerUserId?, templateName, params[] }
 //       Owner: a conseiller writes for themselves; a coach for themselves or one of
@@ -24,6 +27,7 @@ import { loadWaAzzurSettings } from "@/lib/whatsapp/azzur";
 import { composerState, isFromAd, isLeadStatus, toWaId } from "@/lib/whatsapp/rules";
 import { adviserName, adviserPole, assertSendConfigured, conversationPoleOf, lastOutboundAtMany, parseSendRequest, sendInConversation } from "@/lib/whatsapp/send";
 import { scheduleWhatsAppAzzur } from "@/lib/whatsapp/azzur";
+import { conversationIdsByState, isReplyState, replyStatesOf } from "@/lib/whatsapp/replyState";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -57,6 +61,16 @@ export async function GET(req: NextRequest) {
       });
     }
 
+    // "En attente de réponse" / "Vu, sans réponse": counted inside the viewer's scope
+    // and the other filters, so the buttons say how many each would show.
+    const byState = await withWhatsAppTables(() => conversationIdsByState());
+    const [waitingCount, seenCount] = await Promise.all([
+      prisma.waConversation.count({ where: { AND: [...clauses, { id: { in: byState.waiting } }] } }),
+      prisma.waConversation.count({ where: { AND: [...clauses, { id: { in: byState.seen } }] } }),
+    ]);
+    const reply = p.get("reply");
+    if (isReplyState(reply)) clauses.push({ id: { in: byState[reply] } });
+
     const [rows, number] = await Promise.all([
       withWhatsAppTables(() =>
         prisma.waConversation.findMany({
@@ -68,12 +82,13 @@ export async function GET(req: NextRequest) {
       ),
       activeNumber(),
     ]);
-    const [lastOut, settings, total] = await Promise.all([
+    const [lastOut, settings, total, replyStates] = await Promise.all([
       lastOutboundAtMany(rows.map((c) => c.id)),
       loadWaAzzurSettings(),
       // The list shows the MAX_ROWS most recent: say how many there are in all, so the
       // older ones are known to be there (reachable with the search and the filters).
       rows.length < MAX_ROWS ? Promise.resolve(rows.length) : prisma.waConversation.count({ where: { AND: clauses } }),
+      replyStatesOf(rows.map((c) => c.id)),
     ]);
     // Each conversation is written from its pôle's number: its window is that number's.
     const numberIds = new Map<string, string>();
@@ -85,6 +100,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({
       activeSlot: number.slot,
       total,
+      replyCounts: { waiting: waitingCount, seen: seenCount },
       conversations: rows.map((c) => {
         const state = composerState(c, lastOut.get(c.id) ?? null, numberIds.get(c.id) ?? number.phoneNumberId).state;
         return {
@@ -104,6 +120,7 @@ export async function GET(req: NextRequest) {
         // Phone appointment the client asked through the automatic welcome, as they wrote it.
         callbackSlot: c.callbackSlot,
         welcomeState: c.welcomeState,
+        replyState: replyStates.get(c.id) ?? null,
         };
       }),
     });
