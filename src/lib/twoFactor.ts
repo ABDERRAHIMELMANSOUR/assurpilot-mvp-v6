@@ -81,7 +81,8 @@ async function withTables<T>(fn: () => Promise<T>): Promise<T> {
 
 export type TwoFactorAction =
   | "ENABLE" | "RESET" | "DISABLE" | "UNLOCK" | "CONFIRM" | "LOGIN_FAIL" | "LOCKED"
-  | "TEAM_CODE_FAIL" | "TEAM_CODE_LOCKED" | "TEAM_CODE_UNLOCK";
+  | "TEAM_CODE_FAIL" | "TEAM_CODE_LOCKED" | "TEAM_CODE_UNLOCK"
+  | "LOGIN_APPROVED" | "LOGIN_REJECTED";
 
 async function fullName(userId: string | null | undefined): Promise<string> {
   if (!userId) return "";

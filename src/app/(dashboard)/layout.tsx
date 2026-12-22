@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import Sidebar from "@/components/layout/Sidebar";
 import { ToastProvider } from "@/components/ui/Toast";
 import WhatsAppNotifier from "@/components/ui/WhatsAppNotifier";
+import LoginApprovalsPanel from "@/components/ui/LoginApprovalsPanel";
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const session = await getServerSession(authOptions);
@@ -20,6 +21,8 @@ export default async function DashboardLayout({ children }: { children: React.Re
       </div>
       {/* New client messages on WhatsApp: sound, side pop-up, browser notification. */}
       <WhatsAppNotifier />
+      {/* Responsables and administrators: conseillers waiting for their sign-in to be accepted. */}
+      <LoginApprovalsPanel />
     </ToastProvider>
   );
 }
