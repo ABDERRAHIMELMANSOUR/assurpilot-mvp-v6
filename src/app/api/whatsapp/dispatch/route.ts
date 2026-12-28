@@ -3,13 +3,15 @@
 // WhatsApp dispatching (src/lib/whatsapp/dispatch.ts).
 // GET : the global switch and, for each adviser in the viewer's scope, their switch,
 //       last assignment and number of conversations. Coach: self + direct reports;
-//       admin: every active conseiller and coach.
+//       admin: every active conseiller and coach
+//       of a team that has a WhatsApp.
 // PUT : { enabled: boolean }                    — global switch, administrators only
 //       { userIds: string[], isActive: boolean } — one adviser, or a whole team at once
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { badRequest, forbidden, handleApiError, readJson, requireRole } from "@/lib/api";
 import { listDispatch, loadDispatchEnabled, saveDispatchEnabled, setDispatch } from "@/lib/whatsapp/dispatch";
+import { requireWhatsApp } from "@/lib/whatsapp/access";
 import { withWhatsAppTables } from "@/lib/whatsapp/tables";
 
 export const runtime = "nodejs";
@@ -18,6 +20,7 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   try {
     const user = await requireRole("ADMINISTRATEUR", "SUPERVISEUR");
+    await requireWhatsApp(user);
     const [enabled, people] = await Promise.all([loadDispatchEnabled(), withWhatsAppTables(() => listDispatch(user))]);
     return NextResponse.json({ enabled, canToggleGlobal: user.role === "ADMINISTRATEUR", people });
   } catch (error) {
@@ -28,6 +31,7 @@ export async function GET() {
 export async function PUT(req: NextRequest) {
   try {
     const user = await requireRole("ADMINISTRATEUR", "SUPERVISEUR");
+    await requireWhatsApp(user);
     const body = await readJson<{ enabled?: unknown; userIds?: unknown; isActive?: unknown }>(req);
 
     if ("enabled" in body) {

@@ -26,6 +26,8 @@ import { waitUntil } from "@vercel/functions";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { routeKeyFor, ROUTE_KEYS, type RouteKey } from "@/lib/azzurRouting";
+import { entityOfTeamName } from "@/lib/entity";
+import { entityOfPole } from "@/lib/whatsapp/access";
 import { DEFAULT_POLE } from "@/lib/whatsapp/azzur";
 import { accessToken, poleNumber, sendingNumberForPole, templateLanguage, waNumber, type WaNumber } from "@/lib/whatsapp/config";
 import { sendMessage } from "@/lib/whatsapp/graph";
@@ -181,6 +183,8 @@ async function runOne(callId: string, settings: AfterCallSettings): Promise<void
     adviserId: adviser?.id ?? null, adviserName, pole, poleHasNumber: poleCanSend(pole), standard,
   });
   if (blocker || !adviser || !pole) return finish(claim.id, "SKIPPED", blocker ?? "conseiller ou pôle inconnu");
+  // The conversation would belong to someone who may not open this company's WhatsApp.
+  if (entityOfTeamName(adviser.team?.nom) !== entityOfPole(pole)) return finish(claim.id, "SKIPPED", `conseiller hors équipes ${entityOfPole(pole)}`);
   if (!accessToken()) return finish(claim.id, "SKIPPED", "WHATSAPP_ACCESS_TOKEN manquant");
   if (await isOptedOut(waId)) return finish(claim.id, "SKIPPED", "STOP du client");
 

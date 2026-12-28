@@ -16,7 +16,7 @@ export const dynamic = "force-dynamic";
 export async function GET(_req: NextRequest, { params }: { params: { id: string } }) {
   try {
     const access = await requireCrm();
-    const fiche = await leadFiche(params.id, access.societes);
+    const fiche = await leadFiche(params.id, access.societes, access.user);
     if (!fiche) throw notFound("Lead introuvable");
     return noStore(fiche);
   } catch (error) {

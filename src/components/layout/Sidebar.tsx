@@ -89,8 +89,8 @@ const UPCOMING_MODULES: NavSection = {
   ],
 };
 
-function buildNav(role: string, opts: { hasHistory: boolean; routingUnread: number; whatsappUnread: number }): NavSection[] {
-  const { hasHistory, routingUnread, whatsappUnread } = opts;
+function buildNav(role: string, opts: { hasHistory: boolean; hasWhatsApp: boolean; routingUnread: number; whatsappUnread: number }): NavSection[] {
+  const { hasHistory, hasWhatsApp, routingUnread, whatsappUnread } = opts;
   const wa = { badge: whatsappUnread, badgeKind: "whatsapp" as const };
   const history: NavItem[] = hasHistory
     ? [{ href: "/historique", label: "Historique des appels", icon: "history" }]
@@ -111,13 +111,14 @@ function buildNav(role: string, opts: { hasHistory: boolean; routingUnread: numb
           ...history,
         ],
       },
-      {
+      // Only teams that have a WhatsApp (src/lib/whatsapp/access.ts).
+      ...(hasWhatsApp ? [{
         title: "WhatsApp",
         items: [
           { href: "/superviseur/whatsapp",             label: "WhatsApp équipe",      icon: "chat", ...wa },
           { href: "/superviseur/whatsapp/dispatching", label: "Dispatching WhatsApp", icon: "route" },
-        ],
-      },
+        ] as NavItem[],
+      }] : []),
       { title: "Relation client", items: [{ href: "/crm", label: "CRM", icon: "crm" }] },
       {
         title: "Équipe",
@@ -193,7 +194,7 @@ function buildNav(role: string, opts: { hasHistory: boolean; routingUnread: numb
       items: [
         { href: "/conseiller",          label: "Mes appels",       icon: "phone" },
         { href: "/conseiller/stats",    label: "Mes statistiques", icon: "chart" },
-        { href: "/conseiller/whatsapp", label: "WhatsApp",         icon: "chat", ...wa },
+        ...(hasWhatsApp ? [{ href: "/conseiller/whatsapp", label: "WhatsApp", icon: "chat", ...wa } as NavItem] : []),
         ...history,
       ],
     },
@@ -267,7 +268,7 @@ function Logo() {
   );
 }
 
-export default function Sidebar() {
+export default function Sidebar({ hasWhatsApp }: { hasWhatsApp: boolean }) {
   const { data: session } = useSession();
   const user = session?.user as any;
   const role = user?.role ?? "CONSEILLER";
@@ -283,7 +284,7 @@ export default function Sidebar() {
   const pathname = usePathname();
   useEffect(() => { setOpen(false); }, [pathname]);
 
-  const sections = buildNav(role, { hasHistory, routingUnread, whatsappUnread });
+  const sections = buildNav(role, { hasHistory, hasWhatsApp, routingUnread, whatsappUnread });
   const initials = user?.name?.split(" ").map((n: string) => n[0]).join("").slice(0, 2).toUpperCase();
 
   return (
@@ -344,7 +345,7 @@ export default function Sidebar() {
 
         {/* User info + logout */}
         <div className="px-3 py-3 border-t border-slate-200 flex-shrink-0">
-          <WhatsAppAlertSettings isAdmin={role === "ADMINISTRATEUR"} />
+          {hasWhatsApp && <WhatsAppAlertSettings isAdmin={role === "ADMINISTRATEUR"} />}
           <div className="flex items-center gap-3 rounded-lg px-2 py-2">
             <div className="w-8 h-8 rounded-full bg-ink flex items-center justify-center text-[11px] font-semibold text-white flex-shrink-0">
               {initials}

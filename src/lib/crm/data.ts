@@ -11,6 +11,9 @@ import {
   addDays, birthdaySendDay, feteSendDay, FETE_LABEL, leadStatusFromMessage, maskPhone, parisClock,
   type Fete, type Societe,
 } from "@/lib/crm/rules";
+import type { SessionUser } from "@/lib/api";
+import { whatsappAccessFor } from "@/lib/whatsapp/access";
+import { companyWhere } from "@/lib/whatsapp/scope";
 import { hashedOptoutKey } from "@/lib/whatsapp/optout";
 import { loadCrmSettings, permanentBlocker } from "@/lib/crm/whatsapp";
 
@@ -191,14 +194,16 @@ async function whatsappFunnel(societes: Societe[], fromDay: string) {
 
 // ── Fiche ──────────────────────────────────────────────────────────────────────────────
 
-export async function leadFiche(id: string, societes: Societe[]) {
+export async function leadFiche(id: string, societes: Societe[], viewer: SessionUser) {
   return withCrmTables(async () => {
     const lead = await prisma.webLead.findFirst({ where: { id, societe: { in: societes } }, include: { sends: { orderBy: { createdAt: "asc" } } } });
     if (!lead) return null;
     const live = await liveStatuses([lead]);
-    const conv = lead.waId
-      ? await prisma.waConversation.findUnique({
-          where: { waId: lead.waId },
+    // Only a coach whose team has this WhatsApp reads the chat: a CPA lead may also be an ALM client.
+    const access = await whatsappAccessFor(viewer);
+    const conv = lead.waId && access
+      ? await prisma.waConversation.findFirst({
+          where: { AND: [{ waId: lead.waId }, companyWhere(access)] },
           select: { id: true, owner: { select: { prenom: true, nom: true } }, messages: { where: { deletedAt: null }, orderBy: { createdAt: "desc" }, take: 20, select: { id: true, direction: true, body: true, createdAt: true, status: true, autoStep: true } } },
         })
       : null;
