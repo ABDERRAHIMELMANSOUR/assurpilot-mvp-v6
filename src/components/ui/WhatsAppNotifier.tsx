@@ -10,6 +10,10 @@
 // title. Who is alerted is decided by the server (GET /api/whatsapp/notifications):
 // the assigned adviser; their coach; the administrators (whole platform, or the
 // queue only with their sidebar switch).
+//
+// Also mounted for teams without WhatsApp, where it only asks, once a minute, whether
+// that changed. When it did (either way), the page's server parts are refreshed: the menu
+// entry appears or disappears without a reload, and an open chat page closes.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
@@ -28,6 +32,8 @@ type Item = {
 
 /** Same rhythm as the coach-action alerts. */
 const POLL_MS = 10_000;
+/** A team without WhatsApp: only checks whether it now has one. */
+const NO_ACCESS_POLL_MS = 60_000;
 /** Meta's timestamp can be a little older than the arrival: ask again over this margin. */
 const OVERLAP_MS = 2 * 60 * 1000;
 /** At most this many toasts per round; the rest is summed up in one. */
@@ -40,7 +46,7 @@ const INBOX_PATH: Record<string, string> = {
   ADMINISTRATEUR: "/admin/whatsapp",
 };
 
-export default function WhatsAppNotifier() {
+export default function WhatsAppNotifier({ hasWhatsApp }: { hasWhatsApp: boolean }) {
   const { data: session } = useSession();
   const role = (session?.user as { role?: string } | undefined)?.role ?? "";
   const inbox = INBOX_PATH[role];
@@ -144,7 +150,13 @@ export default function WhatsAppNotifier() {
         const qs = params.toString();
         const res = await fetch(`/api/whatsapp/notifications${qs ? `?${qs}` : ""}`, { cache: "no-store" });
         if (!res.ok || stopped) return;
-        const data = (await res.json()) as { now: string; unread?: number; items: Item[] };
+        const data = (await res.json()) as { now: string; access?: boolean; unread?: number; items: Item[] };
+        if (typeof data.access === "boolean" && data.access !== hasWhatsApp) {
+          announceWhatsAppUnread(0);
+          router.refresh();
+          return;
+        }
+        if (!hasWhatsApp) return;
         const now = new Date(data.now).getTime();
         if (startedAt.current === null) startedAt.current = now;
         lastNow.current = now;
@@ -159,10 +171,10 @@ export default function WhatsAppNotifier() {
 
     void poll();
     // Keeps running in a background tab (the browser slows it down), for the notifications.
-    const timer = setInterval(() => void poll(), POLL_MS);
+    const timer = setInterval(() => void poll(), hasWhatsApp ? POLL_MS : NO_ACCESS_POLL_MS);
     return () => { stopped = true; clearInterval(timer); };
     // The admin's switch restarts the round at once (the badge follows it).
-  }, [inbox, role, scope, router]);
+  }, [inbox, role, scope, router, hasWhatsApp]);
 
   return null;
 }

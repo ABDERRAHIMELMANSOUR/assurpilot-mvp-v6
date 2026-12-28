@@ -14,6 +14,9 @@
 // Also returns `unread`: the number of conversations with unread client messages
 // among those same conversations, for the badge of the WhatsApp menu entry.
 //
+// And `access`: whether the user's team has a WhatsApp (src/lib/whatsapp/access.ts), so
+// a page left open shows or hides the WhatsApp menu by itself when that changes.
+//
 // The time compared is Meta's timestamp of the message, which can be a few
 // seconds older than its arrival here; the notifier asks with an overlap and
 // skips the messages it already showed.
@@ -70,7 +73,7 @@ export async function GET(req: NextRequest) {
     const user = await requireUser();
     const now = new Date();
     // A team without WhatsApp: no alert, and no error for a page still open in the browser.
-    if (!(await whatsappAccessFor(user))) return NextResponse.json({ now, unread: 0, items: [] });
+    if (!(await whatsappAccessFor(user))) return NextResponse.json({ now, access: false, unread: 0, items: [] });
     const queueOnly = req.nextUrl.searchParams.get("scope") === "queue";
     const where: Prisma.WaConversationWhereInput = { AND: [await conversationScopeFor(user), alertedConversations(user, queueOnly)] };
 
@@ -78,7 +81,7 @@ export async function GET(req: NextRequest) {
 
     const raw = req.nextUrl.searchParams.get("since");
     const since = raw ? new Date(raw) : null;
-    if (!since || Number.isNaN(since.getTime())) return NextResponse.json({ now, unread, items: [] });
+    if (!since || Number.isNaN(since.getTime())) return NextResponse.json({ now, access: true, unread, items: [] });
     const from = new Date(Math.max(since.getTime(), now.getTime() - MAX_LOOKBACK_MS));
 
     const rows = await withWhatsAppTables(() => prisma.waMessage.findMany({
@@ -98,6 +101,7 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json({
       now,
+      access: true,
       unread,
       items: rows.map((m) => ({
         messageId: m.id,
