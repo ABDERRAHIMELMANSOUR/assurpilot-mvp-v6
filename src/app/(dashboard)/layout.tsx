@@ -23,7 +23,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
         <main className="flex-1 min-w-0 overflow-auto">{children}</main>
       </div>
       {/* New client messages on WhatsApp: sound, side pop-up, browser notification. */}
-      {hasWhatsApp && <WhatsAppNotifier />}
+      <WhatsAppNotifier hasWhatsApp={hasWhatsApp} />
     </ToastProvider>
   );
 }
