@@ -7,12 +7,14 @@
 //   - each person's pôle (team): the templates offered are those of the conversation's
 //     adviser's pôle; a conseiller only receives the templates of their own pôle;
 //   - the people the viewer may assign a conversation to (none for a conseiller;
-//     self + direct reports for a coach; every active conseiller and coach for an admin).
+//     self + direct reports for a coach; every active conseiller and coach for an admin),
+//     only from teams that have a WhatsApp (src/lib/whatsapp/access.ts).
 import { NextResponse } from "next/server";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { handleApiError, requireUser } from "@/lib/api";
 import { directReportsWhere } from "@/lib/scope";
+import { requireWhatsApp, withWhatsAppOnly } from "@/lib/whatsapp/access";
 import { loadTemplates } from "@/lib/whatsapp/templates";
 import { routeKeyFor } from "@/lib/azzurRouting";
 import { templateAllowedFor } from "@/lib/whatsapp/rules";
@@ -23,6 +25,7 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   try {
     const user = await requireUser();
+    await requireWhatsApp(user);
 
     let where: Prisma.UserWhereInput | null = null;
     if (user.role === "ADMINISTRATEUR") where = { isActive: true, role: { in: ["CONSEILLER", "SUPERVISEUR"] } };
@@ -46,7 +49,7 @@ export async function GET() {
       templates: user.role === "CONSEILLER" ? templates.templates.filter((t) => templateAllowedFor(t, mine?.pole ?? null)) : templates.templates,
       templatesFromMeta: templates.fromMeta,
       me: mine,
-      assignees: assignees.map(withPole),
+      assignees: (await withWhatsAppOnly(assignees)).map(withPole),
     });
   } catch (error) {
     return handleApiError(error, "GET /api/whatsapp/meta");

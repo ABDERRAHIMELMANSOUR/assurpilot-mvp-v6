@@ -13,6 +13,8 @@ import { Prisma } from "@prisma/client";
 import { isAdPrefill } from "@/lib/whatsapp/adPrefill";
 import { prisma } from "@/lib/prisma";
 import { normalizePhone } from "@/lib/phone";
+import { entityOfTeamName, type Entity } from "@/lib/entity";
+import { entityOfPole } from "@/lib/whatsapp/access";
 import { slotForPhoneNumberId } from "@/lib/whatsapp/config";
 import { nextStatus, preview } from "@/lib/whatsapp/rules";
 import { inboundMedia } from "@/lib/whatsapp/media";
@@ -96,25 +98,27 @@ export function cleanWaId(raw: string | undefined): string {
 
 /**
  * The first adviser (conseiller or coach, still active) who had this number on
- * a call, or null. Matched on the last nine digits like the calls' dedupe.
+ * a call, or null: someone of `entity` (the company of the WhatsApp number the client
+ * wrote to), never of the other one. Matched on the last nine digits like the calls' dedupe.
  */
-export async function findOwnerForPhone(nationalPhone: string): Promise<string | null> {
+export async function findOwnerForPhone(nationalPhone: string, entity: Entity): Promise<string | null> {
   const digits = nationalPhone.replace(/\D/g, "");
   if (digits.length < 9) return null;
   const tail = digits.slice(-9);
   // callerNumber is stored however it arrived ("+33 6 12 ...", "0612..."), so the
   // comparison is on its digits; the 1000-row cap keeps a busy number cheap.
-  const calls = await prisma.$queryRaw<{ callerNumber: string; assignedUserId: string }[]>(Prisma.sql`
-    SELECT c."callerNumber", c."assignedUserId"
+  const calls = await prisma.$queryRaw<{ callerNumber: string; assignedUserId: string; team: string | null }[]>(Prisma.sql`
+    SELECT c."callerNumber", c."assignedUserId", t.nom AS team
     FROM calls c
     JOIN users u ON u.id = c."assignedUserId"
+    LEFT JOIN teams t ON t.id = u."teamId"
     WHERE right(regexp_replace(c."callerNumber", '[^0-9]', '', 'g'), 9) = ${tail}
       AND u."isActive" = true
       AND u.role IN ('CONSEILLER', 'SUPERVISEUR')
     ORDER BY c."startedAt" ASC
     LIMIT 1000`);
   // Re-check with the full normalisation: a foreign number with the same tail is not a match.
-  const hit = calls.find((c) => normalizePhone(c.callerNumber) === nationalPhone);
+  const hit = calls.find((c) => entityOfTeamName(c.team) === entity && normalizePhone(c.callerNumber) === nationalPhone);
   return hit?.assignedUserId ?? null;
 }
 
@@ -128,7 +132,9 @@ export async function conversationFor(waId: string, clientName = "", phoneNumber
   const existing = await prisma.waConversation.findUnique({ where: { waId } });
   if (existing) return existing;
   const clientPhone = normalizePhone(waId);
-  const historyOwner = await findOwnerForPhone(clientPhone);
+  const { poles } = await loadWaAzzurSettings();
+  const pole = poleOfNumber(phoneNumberId, poles);
+  const historyOwner = await findOwnerForPhone(clientPhone, entityOfPole(pole));
   try {
     if (await loadDispatchEnabled()) {
       return await prisma.$transaction(async (tx) => {
@@ -138,8 +144,7 @@ export async function conversationFor(waId: string, clientName = "", phoneNumber
         if (again) return again;
         // Only advisers of the pôle of the number the client wrote to: their AZZUR fiche
         // can then be created at once (src/lib/whatsapp/azzur.ts).
-        const { poles } = await loadWaAzzurSettings();
-        const pick = await pickDispatchOwner(tx, historyOwner, poleOfNumber(phoneNumberId, poles));
+        const pick = await pickDispatchOwner(tx, historyOwner, pole);
         console.info(`[whatsapp] dispatch: new conversation -> ${pick.reason}`);
         return tx.waConversation.create({
           data: { waId, clientPhone, clientName, ownerUserId: pick.userId, assignedAt: pick.userId ? new Date() : null },

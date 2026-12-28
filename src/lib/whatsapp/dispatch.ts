@@ -25,6 +25,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { forbidden, notFound, type SessionUser } from "@/lib/api";
 import { isDirectReport } from "@/lib/scope";
+import { withWhatsAppOnly } from "@/lib/whatsapp/access";
 
 const ENABLED_KEY = "setting:whatsappDispatchEnabled";
 /** pg_advisory_xact_lock key: one new conversation is dispatched at a time. */
@@ -103,14 +104,15 @@ export type DispatchRow = {
 };
 
 export async function listDispatch(user: SessionUser): Promise<DispatchRow[]> {
-  const people = await prisma.user.findMany({
+  const people = await withWhatsAppOnly(await prisma.user.findMany({
     where: scopeWhere(user),
     select: {
       id: true, prenom: true, nom: true, role: true, superviseurId: true,
       superviseur: { select: { prenom: true, nom: true } },
+      team: { select: { nom: true } },
     },
     orderBy: [{ nom: "asc" }, { prenom: "asc" }],
-  });
+  }));
   const ids = people.map((p) => p.id);
   const [rows, counts] = await Promise.all([
     prisma.waDispatch.findMany({ where: { userId: { in: ids } } }),
@@ -136,7 +138,7 @@ export async function setDispatch(user: SessionUser, userIds: string[], isActive
   const unique = Array.from(new Set(userIds));
   const targets = await prisma.user.findMany({
     where: { id: { in: unique } },
-    select: { id: true, role: true, superviseurId: true, isActive: true },
+    select: { id: true, role: true, superviseurId: true, isActive: true, team: { select: { nom: true } } },
   });
   if (targets.length !== unique.length) throw notFound("Conseiller introuvable");
   for (const t of targets) {
@@ -145,6 +147,10 @@ export async function setDispatch(user: SessionUser, userIds: string[], isActive
     if (user.role !== "SUPERVISEUR" || (t.id !== user.userId && !isDirectReport(user.userId, t))) {
       throw forbidden("Vous ne pouvez régler que vous-même et vos conseillers");
     }
+  }
+  // Switching off always works; on, only for a team that has a WhatsApp.
+  if (isActive && (await withWhatsAppOnly(targets)).length !== targets.length) {
+    throw forbidden("WhatsApp n'est pas ouvert pour l'équipe de ce conseiller");
   }
   const now = new Date();
   await prisma.$transaction(

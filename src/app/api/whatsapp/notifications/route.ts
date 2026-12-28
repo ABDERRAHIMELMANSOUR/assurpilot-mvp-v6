@@ -22,6 +22,7 @@ import type { NextRequest } from "next/server";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { handleApiError, requireUser, type SessionUser } from "@/lib/api";
+import { whatsappAccessFor } from "@/lib/whatsapp/access";
 import { conversationScopeFor } from "@/lib/whatsapp/scope";
 import { isMissingTable, withWhatsAppTables } from "@/lib/whatsapp/tables";
 import { preview } from "@/lib/whatsapp/rules";
@@ -68,8 +69,10 @@ export async function GET(req: NextRequest) {
   try {
     const user = await requireUser();
     const now = new Date();
+    // A team without WhatsApp: no alert, and no error for a page still open in the browser.
+    if (!(await whatsappAccessFor(user))) return NextResponse.json({ now, unread: 0, items: [] });
     const queueOnly = req.nextUrl.searchParams.get("scope") === "queue";
-    const where: Prisma.WaConversationWhereInput = { AND: [conversationScopeFor(user), alertedConversations(user, queueOnly)] };
+    const where: Prisma.WaConversationWhereInput = { AND: [await conversationScopeFor(user), alertedConversations(user, queueOnly)] };
 
     const unread = await withWhatsAppTables(() => prisma.waConversation.count({ where: { AND: [where, { unreadCount: { gt: 0 } }] } }));
 

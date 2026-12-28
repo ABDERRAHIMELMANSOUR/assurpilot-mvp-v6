@@ -21,6 +21,7 @@ import { prisma } from "@/lib/prisma";
 import { ApiError, badRequest, conflict, handleApiError, readJson, requireUser } from "@/lib/api";
 import { normalizePhone } from "@/lib/phone";
 import { assertCanAssign, canReply, conversationScopeFor } from "@/lib/whatsapp/scope";
+import { assertWhatsAppTarget, requireWhatsApp } from "@/lib/whatsapp/access";
 import { withWhatsAppTables, WHATSAPP_TABLES_HINT, isMissingTable } from "@/lib/whatsapp/tables";
 import { activeNumber, sendingNumberForPole } from "@/lib/whatsapp/config";
 import { loadWaAzzurSettings } from "@/lib/whatsapp/azzur";
@@ -39,7 +40,7 @@ export async function GET(req: NextRequest) {
     const user = await requireUser();
     const p = req.nextUrl.searchParams;
 
-    const clauses: Prisma.WaConversationWhereInput[] = [conversationScopeFor(user)];
+    const clauses: Prisma.WaConversationWhereInput[] = [await conversationScopeFor(user)];
     const owner = p.get("owner");
     if (owner) clauses.push({ ownerUserId: owner });
     if (p.get("unassigned") === "1") clauses.push({ ownerUserId: null });
@@ -141,6 +142,7 @@ type NewConversationBody = {
 export async function POST(req: NextRequest) {
   try {
     const user = await requireUser();
+    await requireWhatsApp(user);
     const body = await readJson<NewConversationBody>(req);
 
     const waId = toWaId(typeof body.phone === "string" ? body.phone : "");
@@ -166,7 +168,7 @@ export async function POST(req: NextRequest) {
     let visible = false;
     if (existing) {
       visible = !!(await prisma.waConversation.findFirst({
-        where: { AND: [{ id: existing.id }, conversationScopeFor(user)] },
+        where: { AND: [{ id: existing.id }, await conversationScopeFor(user)] },
         select: { id: true },
       }));
       if (!visible && existing.ownerUserId !== null) {
@@ -177,6 +179,11 @@ export async function POST(req: NextRequest) {
           { error: "Ce client a déjà une conversation WhatsApp, suivie par un conseiller de votre équipe.", conversationId: existing.id },
           { status: 409 }
         );
+      }
+      // A waiting client of the other company's number is not taken over from here.
+      if (existing.ownerUserId === null && ownerUserId) {
+        const target = await prisma.user.findUnique({ where: { id: ownerUserId }, select: { team: { select: { nom: true } } } });
+        await assertWhatsAppTarget(existing, target?.team?.nom);
       }
       // An existing conversation keeps its owner; an unassigned one goes to the chosen owner.
       if (existing.ownerUserId !== null) ownerUserId = existing.ownerUserId;
