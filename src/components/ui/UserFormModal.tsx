@@ -12,6 +12,7 @@ type UserPayload = {
   nom: string;
   email: string;
   phoneNumber: string;
+  phoneNumber2?: string;
   isActive: boolean;
   password?: string;
   role?: string;
@@ -27,7 +28,7 @@ interface UserFormModalProps {
   currentUserId?: string;
   initialData?: {
     id: string; email: string; nom: string; prenom: string;
-    phoneNumber?: string; role: string;
+    phoneNumber?: string; phoneNumber2?: string; role: string;
     teamId?: string | null; superviseurId?: string | null; isActive: boolean;
   } | null;
   onClose: () => void;
@@ -40,6 +41,7 @@ export default function UserFormModal({
   const [prenom,      setPrenom]      = useState(initialData?.prenom      ?? "");
   const [nom,         setNom]         = useState(initialData?.nom         ?? "");
   const [phoneNumber, setPhoneNumber] = useState(initialData?.phoneNumber ?? "");
+  const [phoneNumber2, setPhoneNumber2] = useState(initialData?.phoneNumber2 ?? "");
   const [email,       setEmail]       = useState(initialData?.email       ?? "");
   const [password,    setPassword]    = useState("");
   const [teamId,      setTeamId]      = useState(initialData?.teamId      ?? "");
@@ -117,6 +119,7 @@ export default function UserFormModal({
       phoneNumber: phoneNumber.trim(),
       isActive,
     };
+    if (targetRole === "CONSEILLER") body.phoneNumber2 = phoneNumber2.trim();
     if (password) body.password = password;
     if (isAdmin) {
       body.role          = targetRole;
@@ -210,9 +213,17 @@ export default function UserFormModal({
                 placeholder="+33 6 12 34 56 78"
                 className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm font-mono focus:outline-none focus:ring-2 focus:ring-brand-400" />
               {targetRole === "CONSEILLER" && (
-                <p className="text-xs text-slate-400 mt-1">
-                  Ce numéro est utilisé pour identifier le conseiller lors des imports automatiques.
-                </p>
+                <>
+                  <label htmlFor="user-phone-2" className="block text-sm font-medium text-slate-700 mt-3 mb-1">
+                    Deuxième numéro <span className="text-slate-400 font-normal">(facultatif)</span>
+                  </label>
+                  <input id="user-phone-2" type="tel" value={phoneNumber2} onChange={(e) => setPhoneNumber2(e.target.value)}
+                    placeholder="+33 6 12 34 56 78"
+                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm font-mono focus:outline-none focus:ring-2 focus:ring-brand-400" />
+                  <p className="text-xs text-slate-400 mt-1">
+                    Les appels reçus sur l&apos;un ou l&apos;autre numéro sont attribués à ce conseiller.
+                  </p>
+                </>
               )}
             </div>
 

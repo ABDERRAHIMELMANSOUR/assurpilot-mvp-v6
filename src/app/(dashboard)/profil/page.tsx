@@ -4,7 +4,7 @@ import { useSession } from "next-auth/react";
 
 type Profile = {
   id: string; email: string; nom: string; prenom: string;
-  phoneNumber: string; role: string;
+  phoneNumber: string; phoneNumber2: string; role: string;
   team?: { nom: string } | null;
   superviseur?: { nom: string; prenom: string } | null;
   createdAt: string; lastLoginAt: string | null;
@@ -35,6 +35,7 @@ export default function ProfilPage() {
   const [nom,             setNom]             = useState("");
   const [email,           setEmail]           = useState("");
   const [phoneNumber,     setPhoneNumber]     = useState("");
+  const [phoneNumber2,    setPhoneNumber2]    = useState("");
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword,     setNewPassword]     = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -49,6 +50,7 @@ export default function ProfilPage() {
         setNom(d.nom ?? "");
         setEmail(d.email ?? "");
         setPhoneNumber(d.phoneNumber ?? "");
+        setPhoneNumber2(d.phoneNumber2 ?? "");
         setLoading(false);
       });
   }, []);
@@ -68,7 +70,7 @@ export default function ProfilPage() {
 
     setSaving(true);
     try {
-      const body: any = { nom, prenom, email, phoneNumber };
+      const body: any = { nom, prenom, email, phoneNumber, phoneNumber2 };
       if (showPwSection && newPassword) {
         body.currentPassword = currentPassword;
         body.newPassword     = newPassword;
@@ -179,6 +181,17 @@ export default function ProfilPage() {
               placeholder="+33 6 12 34 56 78"
               className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm font-mono focus:outline-none focus:ring-2 focus:ring-brand-400" />
           </div>
+
+          {profile?.role === "CONSEILLER" && (
+            <div>
+              <label htmlFor="profile-phone-2" className="block text-sm font-medium text-slate-700 mb-1">
+                Deuxième numéro <span className="text-slate-400 font-normal">(facultatif)</span>
+              </label>
+              <input id="profile-phone-2" type="tel" value={phoneNumber2} onChange={(e) => setPhoneNumber2(e.target.value)}
+                placeholder="+33 6 12 34 56 78"
+                className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm font-mono focus:outline-none focus:ring-2 focus:ring-brand-400" />
+            </div>
+          )}
 
           <div>
             <label className="block text-sm font-medium text-slate-700 mb-1">

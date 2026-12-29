@@ -12,6 +12,7 @@ import {
 } from "@/lib/routingState";
 import UiIcon from "@/components/ui/UiIcon";
 import SearchSelect from "@/components/ui/SearchSelect";
+import { phonesLabel } from "@/lib/phone";
 
 /** How often the list is re-read. Short enough to feel live; cheap enough to leave open. */
 const POLL_MS = 5_000;
@@ -59,7 +60,7 @@ function toTsv(rows: AdminAdviserRow[]): string {
   const header = ["Conseiller", "Téléphone", "Équipe", "Coach", "Appels entrants", "Booster", "Statut standard"];
   const lines = rows.map((r) => [
     `${r.prenom} ${r.nom}`,
-    r.phoneNumber,
+    phonesLabel(r),
     r.team ?? "",
     r.coach ? `${r.coach.prenom} ${r.coach.nom}` : "",
     r.requested.isActiveForCalls ? "Activé" : "Désactivé",
@@ -188,7 +189,7 @@ export default function DemandesRoutagePage() {
     return live
       .filter((r) => matches(r, chip))
       .filter((r) => !coachId || r.coach?.id === coachId)
-      .filter((r) => !needle || `${r.prenom} ${r.nom} ${r.phoneNumber} ${r.team ?? ""}`.toLowerCase().includes(needle))
+      .filter((r) => !needle || `${r.prenom} ${r.nom} ${phonesLabel(r)} ${r.team ?? ""}`.toLowerCase().includes(needle))
       // Outstanding work first, then alphabetical — the page is a worklist.
       .sort((a, b) => Number(hasPending(b.pending)) - Number(hasPending(a.pending)) ||
         `${a.nom} ${a.prenom}`.localeCompare(`${b.nom} ${b.prenom}`, "fr"));
@@ -467,7 +468,7 @@ export default function DemandesRoutagePage() {
                   >
                     <td className="table-td">
                       <p className="text-sm font-medium text-slate-900">{who}</p>
-                      <p className="font-mono text-xs text-slate-400">{r.phoneNumber || "—"}</p>
+                      <p className="font-mono text-xs text-slate-400">{phonesLabel(r) || "—"}</p>
                     </td>
 
                     <td className="table-td">

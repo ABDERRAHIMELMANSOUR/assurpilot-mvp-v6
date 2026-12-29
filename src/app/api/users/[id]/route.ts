@@ -18,6 +18,7 @@ import {
 } from "@/lib/api";
 import { accountChanges } from "@/lib/routingEvents";
 import { recordRoutingEvents } from "@/lib/routingNotificationsStore";
+import { assertPhonesAllowed } from "@/lib/userPhones";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -29,6 +30,7 @@ type UserPayload = {
   nom?: string;
   prenom?: string;
   phoneNumber?: string;
+  phoneNumber2?: string;
   password?: string;
   role?: string;
   teamId?: string | null;
@@ -77,7 +79,7 @@ export async function PUT(req: NextRequest, { params }: RouteContext) {
     if (!target) throw notFound("Utilisateur introuvable");
     assertCanManage(currentUser, target);
 
-    const { email, nom, prenom, phoneNumber, password, role, teamId, superviseurId, isActive } =
+    const { email, nom, prenom, phoneNumber, phoneNumber2, password, role, teamId, superviseurId, isActive } =
       await readJson<UserPayload>(req);
 
     const data: Prisma.UserUpdateInput = {};
@@ -99,7 +101,20 @@ export async function PUT(req: NextRequest, { params }: RouteContext) {
       if (!prenom.trim()) throw badRequest("Le prénom ne peut pas être vide");
       data.prenom = prenom.trim();
     }
-    if (phoneNumber !== undefined) data.phoneNumber = phoneNumber.trim();
+    const phones = {
+      phoneNumber: phoneNumber?.trim() ?? target.phoneNumber,
+      phoneNumber2: phoneNumber2?.trim() ?? target.phoneNumber2,
+    };
+    // Checked only when a line changes or the account comes back: an unrelated edit is never blocked.
+    if (
+      phones.phoneNumber !== target.phoneNumber ||
+      phones.phoneNumber2 !== target.phoneNumber2 ||
+      (isActive === true && !target.isActive)
+    ) {
+      await assertPhonesAllowed(phones, { userId: target.id, nameHolder: currentUser.role === "ADMINISTRATEUR" });
+    }
+    data.phoneNumber = phones.phoneNumber;
+    data.phoneNumber2 = phones.phoneNumber2;
     if (isActive !== undefined) data.isActive = isActive;
     if (password) data.password = await bcrypt.hash(password, 10);
 

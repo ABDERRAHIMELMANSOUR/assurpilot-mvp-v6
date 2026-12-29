@@ -22,6 +22,7 @@ import {
   isMissingTable, loadAzzurDefaultUserIds, loadAzzurRoutes, loadAzzurUserMap, missingTableMessage,
   saveAzzurDefaultUserId, saveAzzurUserId,
 } from "@/lib/azzurRoutesStore";
+import { phonesLabel } from "@/lib/phone";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -33,7 +34,7 @@ export async function GET() {
       prisma.user.findMany({
         // Coaches have lines too: calls that reach them are dispatched the same way.
         where: { role: { in: ["CONSEILLER", "SUPERVISEUR"] }, isActive: true },
-        select: { id: true, prenom: true, nom: true, role: true, email: true, phoneNumber: true, team: { select: { nom: true } } },
+        select: { id: true, prenom: true, nom: true, role: true, email: true, phoneNumber: true, phoneNumber2: true, team: { select: { nom: true } } },
         orderBy: [{ nom: "asc" }, { prenom: "asc" }],
       }),
       loadAzzurRoutes(),
@@ -61,7 +62,7 @@ export async function GET() {
           id: u.id,
           name: `${u.prenom} ${u.nom}`.trim(),
           role: u.role,
-          line: u.phoneNumber,
+          line: phonesLabel(u),
           team: u.team?.nom ?? null,
           category: key ? ROUTE_LABEL[key] : null,
           // "mer": AZZUR (needs id_user) · "template": supplier script (name sent as is) · null: no link yet

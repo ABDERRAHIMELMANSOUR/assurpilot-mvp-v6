@@ -114,6 +114,7 @@ export default function UtilisateursPage() {
                   </td>
                   <td className="table-td font-mono text-sm text-slate-700">
                     {u.phoneNumber || <span className="text-slate-300 italic text-xs">—</span>}
+                    {u.phoneNumber2 && <span className="block text-slate-500">{u.phoneNumber2}</span>}
                   </td>
                   <td className="table-td">
                     <span className={`badge ${

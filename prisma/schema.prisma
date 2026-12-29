@@ -21,6 +21,8 @@ model User {
   nom           String
   prenom        String
   phoneNumber   String    @default("")
+  // Optional second direct line: calls on either one are this user's. SQL 022.
+  phoneNumber2  String    @default("")
   role          String    @default("CONSEILLER")
   teamId        String?
   superviseurId String?
@@ -52,6 +54,7 @@ model User {
   @@index([teamId])
   @@index([superviseurId])
   @@index([phoneNumber])
+  @@index([phoneNumber2])
   @@map("users")
 }
 

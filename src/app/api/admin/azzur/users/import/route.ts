@@ -26,7 +26,7 @@ export async function POST(req: NextRequest) {
     const [users, ids] = await Promise.all([
       prisma.user.findMany({
         where: { role: { in: ["CONSEILLER", "SUPERVISEUR"] }, isActive: true },
-        select: { id: true, nom: true, prenom: true, email: true, phoneNumber: true, team: { select: { nom: true } } },
+        select: { id: true, nom: true, prenom: true, email: true, phoneNumber: true, phoneNumber2: true, team: { select: { nom: true } } },
       }),
       loadAzzurUserMap(),
     ]);
@@ -34,7 +34,7 @@ export async function POST(req: NextRequest) {
     const preview = previewAzzurImport(
       text,
       users.map((u) => ({
-        id: u.id, nom: u.nom, prenom: u.prenom, email: u.email, phoneNumber: u.phoneNumber ?? "",
+        id: u.id, nom: u.nom, prenom: u.prenom, email: u.email, phoneNumber: u.phoneNumber, phoneNumber2: u.phoneNumber2,
         team: u.team?.nom ?? null, currentAzzurId: ids[u.id] ?? "",
       })),
       space

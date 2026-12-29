@@ -9,7 +9,7 @@
 // teamId), the four production lines (LINE_ROUTES) filling any gap. The TEAM decides the agency
 // and the space; the label only when the line has no team. Its advisers are that team's members.
 import { prisma } from "@/lib/prisma";
-import { LINE_ROUTES, normalizePhone } from "@/lib/phone";
+import { LINE_ROUTES, normalizePhone, phonesOf } from "@/lib/phone";
 import { entityOfTeamName, subTeamOfTeamName } from "@/lib/entity";
 
 export type StandardLine = {
@@ -73,7 +73,7 @@ export async function loadStandardOverview(ringoverUsers: Map<string, string>): 
   const standard = await loadStandardLines();
   const users = await prisma.user.findMany({
     where: { isActive: true, role: { in: ["CONSEILLER", "SUPERVISEUR"] } },
-    select: { id: true, prenom: true, nom: true, email: true, role: true, teamId: true, phoneNumber: true },
+    select: { id: true, prenom: true, nom: true, email: true, role: true, teamId: true, phoneNumber: true, phoneNumber2: true },
     orderBy: [{ nom: "asc" }, { prenom: "asc" }],
   });
   const linked = new Set(ringoverUsers.values());
@@ -83,8 +83,7 @@ export async function loadStandardOverview(ringoverUsers: Map<string, string>): 
   for (const u of users) {
     const k = plain(`${u.prenom} ${u.nom}`);
     byName.set(k, [...(byName.get(k) ?? []), u]);
-    const p = normalizePhone(u.phoneNumber);
-    if (p) byPhone.set(p, [...(byPhone.get(p) ?? []), u]);
+    for (const p of phonesOf(u)) byPhone.set(p, [...(byPhone.get(p) ?? []), u]);
   }
   const out: StandardOverview[] = [];
   for (const line of standard.values()) {
@@ -96,13 +95,13 @@ export async function loadStandardOverview(ringoverUsers: Map<string, string>): 
     const flagged = new Set<string>();
     for (const u of members) {
       const sameName = (byName.get(plain(`${u.prenom} ${u.nom}`)) ?? []).filter((x) => x.id !== u.id);
-      const samePhone = (byPhone.get(normalizePhone(u.phoneNumber)) ?? []).filter((x) => x.id !== u.id);
+      const samePhone = [...new Set(phonesOf(u).flatMap((p) => byPhone.get(p) ?? []))].filter((x) => x.id !== u.id);
       const key = [u.id, ...sameName.map((x) => x.id)].sort().join();
       if (sameName.length && !flagged.has(key)) {
         flagged.add(key);
         problems.push(`${u.prenom} ${u.nom} a ${sameName.length + 1} comptes actifs (${[u, ...sameName].map((x) => x.email).join(", ")}${samePhone.length ? ", même numéro de téléphone" : ""}) : seul l'e-mail Ringover permet de choisir — vérifiez lequel est le bon et désactivez l'autre`);
       } else if (samePhone.length && !sameName.length) {
-        problems.push(`${u.prenom} ${u.nom} partage son numéro ${normalizePhone(u.phoneNumber)} avec ${samePhone.map((x) => `${x.prenom} ${x.nom}`).join(", ")}`);
+        problems.push(`${u.prenom} ${u.nom} partage son numéro ${phonesOf(u).filter((p) => (byPhone.get(p) ?? []).length > 1).join(" / ")} avec ${samePhone.map((x) => `${x.prenom} ${x.nom}`).join(", ")}`);
       }
     }
     out.push({

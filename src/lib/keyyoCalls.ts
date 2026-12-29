@@ -33,7 +33,7 @@
 import type { Prisma } from "@prisma/client";
 import { waitUntil } from "@vercel/functions";
 import { prisma } from "@/lib/prisma";
-import { normalizePhone, routeForNumber } from "@/lib/phone";
+import { indexByPhone, normalizePhone, routeForNumber } from "@/lib/phone";
 import { scheduleAzzurPush } from "@/lib/azzur";
 import { parisWallClock, type KeyyoNotification } from "@/lib/keyyoWebhook";
 import { entityOfTeamName } from "@/lib/entity";
@@ -184,9 +184,9 @@ export async function applyKeyyoNotification(n: KeyyoNotification, now: Date = n
 
   const advisers = await prisma.user.findMany({
     where: { role: { in: ["CONSEILLER", "SUPERVISEUR"] }, isActive: true },
-    select: { id: true, nom: true, prenom: true, email: true, phoneNumber: true, teamId: true, team: { select: { nom: true } } },
+    select: { id: true, nom: true, prenom: true, email: true, phoneNumber: true, phoneNumber2: true, teamId: true, team: { select: { nom: true } } },
   });
-  const byPhone = new Map(advisers.map((a) => [normalizePhone(a.phoneNumber), a] as const).filter(([p]) => p));
+  const byPhone = indexByPhone(advisers);
 
   // Interception / attended transfer: this dialogue takes over one of a call we already have
   // (its _DREF_REPLACE_), or is that new dialogue going on (its own _DREF_, already recorded).

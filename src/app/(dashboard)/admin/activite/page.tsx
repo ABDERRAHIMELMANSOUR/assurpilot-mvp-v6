@@ -1,8 +1,9 @@
 "use client";
 import { useEffect, useState, useCallback } from "react";
+import { phonesLabel } from "@/lib/phone";
 
 type UserActivity = {
-  id: string; prenom: string; nom: string; email: string; phoneNumber?: string;
+  id: string; prenom: string; nom: string; email: string; phoneNumber?: string; phoneNumber2?: string;
   role: string; isActive: boolean; lastLoginAt: string | null;
   loginLogs: { id: string; createdAt: string; ip: string }[];
 };
@@ -73,7 +74,7 @@ export default function AdminActivitePage() {
                           {u.role === "SUPERVISEUR" ? "Coach" : "Conseiller"}
                         </span>
                       </div>
-                      <p className="text-xs text-slate-400 font-mono truncate">{u.phoneNumber || u.email}</p>
+                      <p className="text-xs text-slate-400 font-mono truncate">{phonesLabel(u) || u.email}</p>
                     </div>
                     <div className="flex items-center gap-1.5 flex-shrink-0">
                       <span className={`w-2.5 h-2.5 rounded-full ${d.cls}`} title={d.label} />

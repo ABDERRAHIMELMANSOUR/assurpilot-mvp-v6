@@ -10,7 +10,7 @@ import UserFormModal from "./UserFormModal";
  * Field names match the Prisma model exactly: nom, prenom, phoneNumber.
  */
 export type UserRow = {
-  id: string; prenom: string; nom: string; email: string; phoneNumber?: string;
+  id: string; prenom: string; nom: string; email: string; phoneNumber?: string; phoneNumber2?: string;
   role: string; teamId?: string | null; superviseurId?: string | null;
   isActive: boolean; createdAt: string; lastLoginAt?: string | null;
   team?:        { id: string; nom: string } | null;
@@ -145,6 +145,7 @@ export default function UsersTable({ users, targetRole, currentUserRole, onRefre
                     <td className="table-td">
                       <span className="font-mono text-sm text-slate-800 whitespace-nowrap">
                         {u.phoneNumber || <span className="text-slate-300 italic not-italic">—</span>}
+                        {u.phoneNumber2 && <span className="block text-slate-500">{u.phoneNumber2}</span>}
                       </span>
                     </td>
                     <td className="table-td">

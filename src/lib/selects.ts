@@ -18,6 +18,7 @@ export const USER_SELECT = {
   prenom: true,
   email: true,
   phoneNumber: true,
+  phoneNumber2: true,
   role: true,
   isActive: true,
   teamId: true,

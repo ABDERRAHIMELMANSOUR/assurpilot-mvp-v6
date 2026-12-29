@@ -10,6 +10,7 @@ import { usePolling } from "@/lib/usePolling";
 import { useResultLabels } from "@/lib/useResultLabels";
 import { formatTaux, tauxGlobal } from "@/lib/rates";
 import { countUniqueCallers } from "@/lib/dedupe";
+import { phonesLabel } from "@/lib/phone";
 
 type Profile = {
   id: string;
@@ -17,6 +18,7 @@ type Profile = {
   prenom: string;
   email: string;
   phoneNumber?: string;
+  phoneNumber2?: string;
   role: string;
   isActive: boolean;
   team?: { nom: string } | null;
@@ -131,7 +133,7 @@ export default function UserCallHistory({
                 <>
                   {ROLE_LABEL[profile.role] ?? profile.role}
                   {profile.team?.nom && <> · {profile.team.nom}</>}
-                  {profile.phoneNumber && <> · <span className="font-mono">{profile.phoneNumber}</span></>}
+                  {phonesLabel(profile) && <> · <span className="font-mono">{phonesLabel(profile)}</span></>}
                   {!profile.isActive && <span className="ml-2 badge badge-gray">Inactif</span>}
                 </>
               )}

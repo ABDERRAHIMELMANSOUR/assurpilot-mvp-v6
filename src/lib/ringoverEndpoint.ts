@@ -27,7 +27,7 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { LINE_ROUTES, normalizePhone } from "@/lib/phone";
+import { LINE_ROUTES, normalizePhone, phonesOf } from "@/lib/phone";
 import { entityOfTeamName } from "@/lib/entity";
 import { loadStandardLines } from "@/lib/keyyoStandard";
 import { applyKeyyoNotification, findAdmittedRingoverCall, type ApplyResult } from "@/lib/keyyoCalls";
@@ -44,16 +44,15 @@ function strictKeyyo(): boolean {
   return /^(1|true|oui|yes|on)$/i.test((process.env.RINGOVER_STRICT_KEYYO ?? "").trim());
 }
 
-/** Active advisers by their number (national form), for assignment after admission. */
+/** Active advisers by either of their numbers (national form), for assignment after admission. */
 async function loadAdviserPhones() {
   const users = await prisma.user.findMany({
-    where: { role: { in: ["CONSEILLER", "SUPERVISEUR"] }, isActive: true, phoneNumber: { not: "" } },
-    select: { id: true, phoneNumber: true, teamId: true, team: { select: { nom: true } } },
+    where: { role: { in: ["CONSEILLER", "SUPERVISEUR"] }, isActive: true },
+    select: { id: true, phoneNumber: true, phoneNumber2: true, teamId: true, team: { select: { nom: true } } },
   });
   const out = new Map<string, typeof users>();
   for (const u of users) {
-    const p = normalizePhone(u.phoneNumber);
-    if (p) out.set(p, [...(out.get(p) ?? []), u]);
+    for (const p of phonesOf(u)) out.set(p, [...(out.get(p) ?? []), u]);
   }
   return out;
 }
