@@ -209,7 +209,7 @@ export default function UserFormModal({
                 Numéro de téléphone *
                 <span className="ml-1 text-xs text-brand-600 font-normal">(identifiant principal)</span>
               </label>
-              <input type="tel" value={phoneNumber} onChange={(e) => setPhoneNumber(e.target.value)}
+              <input type="tel" name="direct-line" autoComplete="off" value={phoneNumber} onChange={(e) => setPhoneNumber(e.target.value)}
                 placeholder="+33 6 12 34 56 78"
                 className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm font-mono focus:outline-none focus:ring-2 focus:ring-brand-400" />
               {targetRole === "CONSEILLER" && (
@@ -217,8 +217,9 @@ export default function UserFormModal({
                   <label htmlFor="user-phone-2" className="block text-sm font-medium text-slate-700 mt-3 mb-1">
                     Deuxième numéro <span className="text-slate-400 font-normal">(facultatif)</span>
                   </label>
-                  <input id="user-phone-2" type="tel" value={phoneNumber2} onChange={(e) => setPhoneNumber2(e.target.value)}
-                    placeholder="+33 6 12 34 56 78"
+                  <input id="user-phone-2" type="tel" name="direct-line-2" autoComplete="off" value={phoneNumber2}
+                    onChange={(e) => { if (!/[a-z@]/i.test(e.target.value)) setPhoneNumber2(e.target.value); }}
+                    placeholder="Ex. : 07 12 34 56 78"
                     className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm font-mono focus:outline-none focus:ring-2 focus:ring-brand-400" />
                   <p className="text-xs text-slate-400 mt-1">
                     Les appels reçus sur l&apos;un ou l&apos;autre numéro sont attribués à ce conseiller.
@@ -232,7 +233,7 @@ export default function UserFormModal({
               <label className="block text-sm font-medium text-slate-700 mb-1">
                 Email <span className="text-slate-400 font-normal">(pour la connexion)</span> *
               </label>
-              <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="marie@assurpilot.fr"
+              <input type="email" name="adviser-email" autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="marie@assurpilot.fr"
                 className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-400" />
             </div>
 
@@ -243,7 +244,9 @@ export default function UserFormModal({
                 {mode === "edit" && <span className="text-slate-400 font-normal ml-1">(vide = inchangé)</span>}
                 {mode === "create" && " *"}
               </label>
-              <input type="password" value={password} onChange={(e) => setPassword(e.target.value)}
+              {/* "new-password": without it the browser takes this for a sign-in form and fills in the
+                  administrator's own saved email and password. */}
+              <input type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)}
                 placeholder={mode === "create" ? "••••••••" : "Nouveau mot de passe (optionnel)"}
                 className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-400" />
             </div>

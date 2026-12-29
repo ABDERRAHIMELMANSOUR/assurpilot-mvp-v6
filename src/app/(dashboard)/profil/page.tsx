@@ -177,7 +177,7 @@ export default function ProfilPage() {
               Numéro de téléphone
               <span className="ml-1 text-xs text-brand-600 font-normal">(identifiant pour les imports)</span>
             </label>
-            <input type="tel" value={phoneNumber} onChange={(e) => setPhoneNumber(e.target.value)}
+            <input type="tel" name="direct-line" autoComplete="off" value={phoneNumber} onChange={(e) => setPhoneNumber(e.target.value)}
               placeholder="+33 6 12 34 56 78"
               className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm font-mono focus:outline-none focus:ring-2 focus:ring-brand-400" />
           </div>
@@ -187,8 +187,9 @@ export default function ProfilPage() {
               <label htmlFor="profile-phone-2" className="block text-sm font-medium text-slate-700 mb-1">
                 Deuxième numéro <span className="text-slate-400 font-normal">(facultatif)</span>
               </label>
-              <input id="profile-phone-2" type="tel" value={phoneNumber2} onChange={(e) => setPhoneNumber2(e.target.value)}
-                placeholder="+33 6 12 34 56 78"
+              <input id="profile-phone-2" type="tel" name="direct-line-2" autoComplete="off" value={phoneNumber2}
+                    onChange={(e) => { if (!/[a-z@]/i.test(e.target.value)) setPhoneNumber2(e.target.value); }}
+                placeholder="Ex. : 07 12 34 56 78"
                 className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm font-mono focus:outline-none focus:ring-2 focus:ring-brand-400" />
             </div>
           )}
@@ -197,7 +198,7 @@ export default function ProfilPage() {
             <label className="block text-sm font-medium text-slate-700 mb-1">
               Adresse email <span className="text-slate-400 font-normal">(pour la connexion)</span>
             </label>
-            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required
+            <input type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required
               className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-400" />
           </div>
         </div>
@@ -218,19 +219,19 @@ export default function ProfilPage() {
             <div className="space-y-3">
               <div>
                 <label className="block text-sm font-medium text-slate-700 mb-1">Mot de passe actuel *</label>
-                <input type="password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)}
+                <input type="password" autoComplete="current-password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)}
                   placeholder="Votre mot de passe actuel"
                   className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-400" />
               </div>
               <div>
                 <label className="block text-sm font-medium text-slate-700 mb-1">Nouveau mot de passe *</label>
-                <input type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)}
+                <input type="password" autoComplete="new-password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)}
                   placeholder="Au moins 6 caractères"
                   className="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-400" />
               </div>
               <div>
                 <label className="block text-sm font-medium text-slate-700 mb-1">Confirmer le mot de passe *</label>
-                <input type="password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)}
+                <input type="password" autoComplete="new-password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)}
                   placeholder="Répéter le nouveau mot de passe"
                   className={`w-full px-3 py-2 border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-400 ${
                     confirmPassword && newPassword !== confirmPassword
