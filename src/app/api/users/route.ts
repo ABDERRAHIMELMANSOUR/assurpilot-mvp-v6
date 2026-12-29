@@ -15,6 +15,8 @@ import {
   requireRole,
 } from "@/lib/api";
 import { recordRoutingEvents } from "@/lib/routingNotificationsStore";
+import { assertPhonesAllowed } from "@/lib/userPhones";
+import { phonesLabel } from "@/lib/phone";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -24,6 +26,7 @@ type UserPayload = {
   nom?: string;
   prenom?: string;
   phoneNumber?: string;
+  phoneNumber2?: string;
   password?: string;
   role?: string;
   teamId?: string | null;
@@ -58,7 +61,7 @@ export async function POST(req: NextRequest) {
   try {
     const currentUser = await requireRole("ADMINISTRATEUR", "SUPERVISEUR");
     const body = await readJson<UserPayload>(req);
-    const { email, nom, prenom, phoneNumber, password, role, teamId, superviseurId, isActive } = body;
+    const { email, nom, prenom, phoneNumber, phoneNumber2, password, role, teamId, superviseurId, isActive } = body;
 
     if (!email?.trim() || !nom?.trim() || !prenom?.trim() || !password) {
       throw badRequest("Champs obligatoires manquants (email, nom, prénom, mot de passe)");
@@ -72,13 +75,15 @@ export async function POST(req: NextRequest) {
     if (existing) throw conflict("Cette adresse email est déjà utilisée");
 
     const isSuperviseur = currentUser.role === "SUPERVISEUR";
+    const phones = { phoneNumber: phoneNumber?.trim() ?? "", phoneNumber2: phoneNumber2?.trim() ?? "" };
+    await assertPhonesAllowed(phones, { nameHolder: !isSuperviseur });
     const newUser = await prisma.user.create({
       data: {
         email: normalizedEmail,
         password: await bcrypt.hash(password, 10),
         nom: nom.trim(),
         prenom: prenom.trim(),
-        phoneNumber: phoneNumber?.trim() ?? "",
+        ...phones,
         role: isSuperviseur ? "CONSEILLER" : role ?? "CONSEILLER",
         teamId: isSuperviseur ? currentUser.teamId : teamId ?? null,
         superviseurId: isSuperviseur ? currentUser.userId : superviseurId ?? null,
@@ -88,7 +93,7 @@ export async function POST(req: NextRequest) {
     });
     if (isSuperviseur) {
       await recordRoutingEvents(currentUser.userId, newUser.id, [
-        { kind: "ADVISER_CREATED", details: newUser.phoneNumber ? { ligne: newUser.phoneNumber } : undefined },
+        { kind: "ADVISER_CREATED", details: phonesLabel(newUser) ? { ligne: phonesLabel(newUser) } : undefined },
       ]);
     }
     return NextResponse.json(newUser, { status: 201 });

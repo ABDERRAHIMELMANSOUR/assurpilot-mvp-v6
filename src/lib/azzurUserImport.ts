@@ -15,7 +15,7 @@
 // different name is shown as "à vérifier", never pre-ticked.
 // A proposal is pre-selected only when it is unambiguous: one AZZUR user for one adviser, in
 // the right space, and no different id already saved. Everything else is shown, not applied.
-import { normalizePhone } from "@/lib/phone";
+import { normalizePhone, phonesOf } from "@/lib/phone";
 import { entityOfTeamName, type Entity } from "@/lib/entity";
 
 export type AzzurUserRow = {
@@ -35,6 +35,7 @@ export type ImportCandidate = {
   prenom: string;
   email: string;
   phoneNumber: string;
+  phoneNumber2: string;
   team: string | null;
   /** Id already saved for this adviser, "" if none. */
   currentAzzurId: string;
@@ -131,7 +132,7 @@ export function previewAzzurImport(text: string, candidates: ImportCandidate[], 
     m.set(k, [...(m.get(k) ?? []), c]);
   };
   for (const c of candidates) {
-    add(byPhone, normalizePhone(c.phoneNumber), c);
+    for (const p of phonesOf(c)) add(byPhone, p, c);
     add(byEmail, c.email.trim().toLowerCase(), c);
     add(byName, nameKey(c.prenom, c.nom), c);
   }

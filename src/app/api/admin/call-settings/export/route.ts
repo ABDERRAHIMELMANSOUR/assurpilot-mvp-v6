@@ -10,6 +10,7 @@ import { badRequest, handleApiError, readJson, requireRole } from "@/lib/api";
 import { explainDbError } from "@/lib/callSettings";
 import { loadAdviserRows } from "@/lib/adminRouting";
 import { pendingSummary } from "@/lib/routingState";
+import { phonesLabel } from "@/lib/phone";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -52,7 +53,7 @@ export async function POST(req: NextRequest) {
     const data = ordered.map((r) => [
       `${r!.prenom} ${r!.nom}`,
       // Typed as text below, so the leading zero of 0988… survives.
-      r!.phoneNumber,
+      phonesLabel(r!),
       r!.team ?? "",
       r!.coach ? `${r!.coach.prenom} ${r!.coach.nom}` : "",
       r!.requested.isActiveForCalls ? "Activé" : "Désactivé",
@@ -65,7 +66,7 @@ export async function POST(req: NextRequest) {
 
     const sheet = XLSX.utils.aoa_to_sheet([HEADER, ...data]);
     sheet["!cols"] = [
-      { wch: 24 }, { wch: 16 }, { wch: 22 }, { wch: 22 },
+      { wch: 24 }, { wch: 26 }, { wch: 22 }, { wch: 22 },
       { wch: 16 }, { wch: 10 }, { wch: 52 }, { wch: 36 },
     ];
     // Force every cell to be a string so nothing is re-interpreted on opening —

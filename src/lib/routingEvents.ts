@@ -89,10 +89,11 @@ const FIELD_LABEL: Record<string, string> = {
   prenom: "prénom",
   email: "email",
   phoneNumber: "ligne directe",
+  phoneNumber2: "deuxième ligne",
   password: "mot de passe",
 };
 
-type Account = { nom: string; prenom: string; email: string; phoneNumber: string; isActive: boolean };
+type Account = { nom: string; prenom: string; email: string; phoneNumber: string; phoneNumber2: string; isActive: boolean };
 
 /**
  * The account changes between two versions of an adviser. Activation is its own
@@ -104,13 +105,17 @@ export function accountChanges(before: Account, after: Account, passwordChanged 
   if (before.isActive !== after.isActive) {
     out.push({ kind: after.isActive ? "ADVISER_REACTIVATED" : "ADVISER_DEACTIVATED" });
   }
-  const fields = (["nom", "prenom", "email", "phoneNumber"] as const).filter((f) => before[f] !== after[f]);
+  const fields = (["nom", "prenom", "email", "phoneNumber", "phoneNumber2"] as const).filter((f) => before[f] !== after[f]);
   if (passwordChanged) (fields as string[]).push("password");
   if (fields.length) {
     const details: Record<string, unknown> = { champs: fields.map((f) => FIELD_LABEL[f] ?? f) };
     if (before.phoneNumber !== after.phoneNumber) {
       details.ancienneLigne = before.phoneNumber || null;
       details.nouvelleLigne = after.phoneNumber || null;
+    }
+    if (before.phoneNumber2 !== after.phoneNumber2) {
+      details.ancienneLigne2 = before.phoneNumber2 || null;
+      details.nouvelleLigne2 = after.phoneNumber2 || null;
     }
     out.push({ kind: "ADVISER_UPDATED", details });
   }
@@ -147,7 +152,11 @@ export function routingMessage(
         details && "nouvelleLigne" in details
           ? ` — ligne ${details.ancienneLigne ?? "vide"} → ${details.nouvelleLigne ?? "vide"}`
           : "";
-      return `${who} a modifié la fiche de ${of}${fields ? ` (${fields})` : ""}${line}`;
+      const line2 =
+        details && "nouvelleLigne2" in details
+          ? ` — 2e ligne ${details.ancienneLigne2 ?? "vide"} → ${details.nouvelleLigne2 ?? "vide"}`
+          : "";
+      return `${who} a modifié la fiche de ${of}${fields ? ` (${fields})` : ""}${line}${line2}`;
     }
     case "ADVISER_DEACTIVATED":
       return `${who} a désactivé le compte de ${of}`;

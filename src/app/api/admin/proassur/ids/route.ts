@@ -19,6 +19,7 @@ import { prisma } from "@/lib/prisma";
 import { ApiError, badRequest, handleApiError, readJson, requireRole } from "@/lib/api";
 import { entityOfTeamName, parseEntity, subTeamOfTeamName } from "@/lib/entity";
 import { CRM_ID_RE, isMissingTable, loadCrmIds, missingTableMessage, saveCrmId } from "@/lib/azzurRoutesStore";
+import { phonesLabel } from "@/lib/phone";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -57,7 +58,7 @@ export async function GET() {
           id: true, nom: true,
           users: {
             where: { role: { in: ["CONSEILLER", "SUPERVISEUR"] }, isActive: true },
-            select: { id: true, prenom: true, nom: true, role: true, phoneNumber: true },
+            select: { id: true, prenom: true, nom: true, role: true, phoneNumber: true, phoneNumber2: true },
             orderBy: [{ nom: "asc" }, { prenom: "asc" }],
           },
         },
@@ -70,7 +71,7 @@ export async function GET() {
       teams: auto.map((t) => ({ id: t.id, nom: t.nom, entity: entityOfTeamName(t.nom), idEq: ids.idEq[t.id] ?? "", advisers: t.users.length })),
       advisers: auto
         .flatMap((t) => t.users.map((u) => ({
-          id: u.id, name: `${u.prenom} ${u.nom}`.trim(), role: u.role, line: u.phoneNumber,
+          id: u.id, name: `${u.prenom} ${u.nom}`.trim(), role: u.role, line: phonesLabel(u),
           teamId: t.id, team: t.nom, idUs: ids.idUs[u.id] ?? "",
           idEq: ids.idEqUser[u.id] ?? "",
           // What $id_eq becomes: the adviser's own ProAssur team, else their Auto team's.

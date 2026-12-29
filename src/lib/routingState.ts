@@ -63,6 +63,7 @@ export type AdminAdviserRow = {
   nom: string;
   prenom: string;
   phoneNumber: string;
+  phoneNumber2: string;
   /** The ACCOUNT is active; a deactivated account has no editable routing. */
   isActive: boolean;
   team: string | null;

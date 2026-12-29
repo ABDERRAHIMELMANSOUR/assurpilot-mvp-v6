@@ -5,7 +5,7 @@ import type { Prisma } from "@prisma/client";
 import * as XLSX from "xlsx";
 import { prisma } from "@/lib/prisma";
 import { badRequest, handleApiError, requireRole } from "@/lib/api";
-import { normalizePhone, routeForNumber } from "@/lib/phone";
+import { indexByPhone, normalizePhone, routeForNumber } from "@/lib/phone";
 import { loadEffectiveConfig } from "@/lib/azzurRoutesStore";
 
 export const runtime = "nodejs";
@@ -119,6 +119,7 @@ type CallOwner = {
   nom: string;
   prenom: string;
   phoneNumber: string;
+  phoneNumber2: string;
   email: string;
   role: string;
   teamId: string | null;
@@ -311,6 +312,7 @@ export async function POST(req: NextRequest) {
           nom: true,
           prenom: true,
           phoneNumber: true,
+          phoneNumber2: true,
           email: true,
           role: true,
           // The adviser's team IS the call's Équipe — this is the whole
@@ -322,11 +324,8 @@ export async function POST(req: NextRequest) {
       prisma.phoneLine.findMany({ where: { isActive: true } }),
     ]);
 
-    const conseillerByPhone = new Map<string, CallOwner>();
-    for (const conseiller of conseillers) {
-      const normalized = normalizePhone(conseiller.phoneNumber);
-      if (normalized) conseillerByPhone.set(normalized, conseiller);
-    }
+    // Either of the adviser's two lines leads to them.
+    const conseillerByPhone: Map<string, CallOwner> = indexByPhone(conseillers);
 
     // Business lines indexed by normalised number. This identifies WHICH TRUNK
     // a row arrived on — for the "Ligne" column — and nothing more. The call's

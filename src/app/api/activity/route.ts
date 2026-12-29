@@ -25,6 +25,7 @@ export async function GET() {
         prenom: true,
         email: true,
         phoneNumber: true,
+        phoneNumber2: true,
         role: true,
         isActive: true,
         lastLoginAt: true,

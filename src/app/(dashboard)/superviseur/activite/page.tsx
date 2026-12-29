@@ -1,8 +1,9 @@
 "use client";
 import { useEffect, useState, useCallback } from "react";
+import { phonesLabel } from "@/lib/phone";
 
 type UserActivity = {
-  id: string; prenom: string; nom: string; email: string; phoneNumber?: string;
+  id: string; prenom: string; nom: string; email: string; phoneNumber?: string; phoneNumber2?: string;
   isActive: boolean; lastLoginAt: string | null;
   loginLogs: { id: string; createdAt: string; ip: string }[];
 };
@@ -69,7 +70,7 @@ export default function CoachActivitePage() {
                     </div>
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-medium text-slate-900">{u.prenom} {u.nom}</p>
-                      <p className="text-xs text-slate-400 font-mono">{u.phoneNumber || u.email}</p>
+                      <p className="text-xs text-slate-400 font-mono">{phonesLabel(u) || u.email}</p>
                     </div>
                     <span className={`w-2.5 h-2.5 rounded-full flex-shrink-0 ${d.cls}`} title={d.label} />
                     <div className="text-right min-w-[90px]">

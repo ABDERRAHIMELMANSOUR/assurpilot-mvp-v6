@@ -13,6 +13,7 @@ import {
   readJson,
   requireUser,
 } from "@/lib/api";
+import { assertPhonesAllowed } from "@/lib/userPhones";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -23,6 +24,7 @@ const PROFILE_SELECT = {
   nom: true,
   prenom: true,
   phoneNumber: true,
+  phoneNumber2: true,
   role: true,
   isActive: true,
   createdAt: true,
@@ -35,6 +37,7 @@ type ProfilePayload = {
   nom?: string;
   prenom?: string;
   phoneNumber?: string;
+  phoneNumber2?: string;
   email?: string;
   currentPassword?: string;
   newPassword?: string;
@@ -57,7 +60,7 @@ export async function GET() {
 export async function PUT(req: NextRequest) {
   try {
     const sessionUser = await requireUser();
-    const { nom, prenom, phoneNumber, email, currentPassword, newPassword } =
+    const { nom, prenom, phoneNumber, phoneNumber2, email, currentPassword, newPassword } =
       await readJson<ProfilePayload>(req);
 
     if (!nom?.trim() || !prenom?.trim()) {
@@ -67,10 +70,18 @@ export async function PUT(req: NextRequest) {
     const user = await prisma.user.findUnique({ where: { id: sessionUser.userId } });
     if (!user) throw notFound("Utilisateur introuvable");
 
+    const phones = {
+      phoneNumber: phoneNumber?.trim() ?? user.phoneNumber,
+      phoneNumber2: phoneNumber2?.trim() ?? user.phoneNumber2,
+    };
+    if (phones.phoneNumber !== user.phoneNumber || phones.phoneNumber2 !== user.phoneNumber2) {
+      await assertPhonesAllowed(phones, { userId: user.id, nameHolder: false });
+    }
+
     const data: Prisma.UserUpdateInput = {
       nom: nom.trim(),
       prenom: prenom.trim(),
-      phoneNumber: phoneNumber?.trim() ?? user.phoneNumber,
+      ...phones,
     };
 
     if (email !== undefined) {

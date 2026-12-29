@@ -20,6 +20,29 @@ export function normalizePhone(raw: string | number | null | undefined): string 
   return digits;
 }
 
+type WithPhones = { phoneNumber?: string | null; phoneNumber2?: string | null };
+
+/** The one or two direct lines of an account, normalised, main line first, without blanks. */
+export function phonesOf(user: WithPhones): string[] {
+  return [...new Set([normalizePhone(user.phoneNumber), normalizePhone(user.phoneNumber2)].filter(Boolean))];
+}
+
+/** Both lines as typed, for display: "0180873462 / 0988288362". */
+export function phonesLabel(user: WithPhones): string {
+  return [user.phoneNumber, user.phoneNumber2].filter(Boolean).join(" / ");
+}
+
+/** Accounts by either of their lines. A number that is someone's MAIN line is always theirs. */
+export function indexByPhone<T extends WithPhones>(users: T[]): Map<string, T> {
+  const out = new Map<string, T>();
+  for (const u of users) for (const p of phonesOf(u)) if (!out.has(p)) out.set(p, u);
+  for (const u of users) {
+    const main = normalizePhone(u.phoneNumber);
+    if (main) out.set(main, u);
+  }
+  return out;
+}
+
 /** A business line and the team that answers it. */
 export type LineRoute = {
   /** National form, the key used for matching. */
