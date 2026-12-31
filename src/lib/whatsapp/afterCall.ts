@@ -35,7 +35,7 @@ import { preview, renderTemplate } from "@/lib/whatsapp/rules";
 import { isOptedOut } from "@/lib/whatsapp/optout";
 import { withWhatsAppTables } from "@/lib/whatsapp/tables";
 import { fetchFromMeta } from "@/lib/whatsapp/templates";
-import { formatAdviserPhone, isActiveWelcome } from "@/lib/whatsapp/welcomeRules";
+import { formatAdviserPhone, isActiveWelcome, tidyName } from "@/lib/whatsapp/welcomeRules";
 import {
   AFTER_CALL_CLIENT_GAP_MS, AFTER_CALL_POLES, afterCallPoleActive, AFTER_CALL_KINDS, AFTER_CALL_RECENT_CONVERSATION_MS, AFTER_CALL_TEMPLATE,
   afterCallBlocker, afterCallKindFor, afterCallParams, afterCallTemplateBody, frenchMobileWaId, nationalOf,
@@ -158,7 +158,7 @@ async function runOne(callId: string, settings: AfterCallSettings): Promise<void
   if (!kind || !settings.kinds.includes(kind)) return;
 
   const adviser = call.assignedUser;
-  const adviserName = adviser ? `${adviser.prenom} ${adviser.nom}`.replace(/\s+/g, " ").trim() : "";
+  const adviserName = adviser ? tidyName(`${adviser.prenom} ${adviser.nom}`) : "";
   // The client's pôle: the team of the line they called, else the adviser's team.
   const pole = routeKeyFor(call.phoneLine?.team?.nom ?? adviser?.team?.nom ?? null, call.phoneLine?.label ?? null);
   // CPA and any other pôle outside ALM: ignored silently (nothing written, nothing sent).

@@ -772,6 +772,7 @@ export default function WhatsAppInbox({ mode }: { mode: Mode }) {
                   {detail.welcome && detail.welcome.state !== "SKIPPED" && !(detail.welcome.state === "CALLBACK" && detail.welcome.callbackSlot) && (
                     <p className="text-xs mt-0.5 text-sky-700" title={detail.welcome.detail ?? undefined}>
                       {WELCOME_LABEL[detail.welcome.state] ?? detail.welcome.state}
+                      {detail.welcome.state === "MANUAL" && detail.welcome.detail ? ` · ${detail.welcome.detail}` : ""}
                       {isActiveWelcome(detail.welcome.state) ? " · écrire au client arrête l'accueil automatique" : ""}
                     </p>
                   )}
