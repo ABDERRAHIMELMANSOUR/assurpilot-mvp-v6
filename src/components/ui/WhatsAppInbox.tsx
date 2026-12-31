@@ -10,7 +10,8 @@
 //   - admin      : every conversation, the unassigned queue, assignment.
 // The composer follows the 24-hour rule: free text, files and voice messages
 // while the client's window is open on the active number; after a template, nothing
-// until the client answers; otherwise one of the approved templates, with a
+// until the client answers; otherwise one message typed freely (sent inside the "Message libre"
+// template, once Meta has approved it) or one of the approved templates, with a
 // preview of the exact message. The adviser's coach and the administrators answer
 // in the adviser's conversations too; every message shows who wrote it. "Nouvelle conversation" writes first to a
 // client with a template (src/components/ui/WhatsAppNewConversation.tsx).
@@ -21,11 +22,11 @@ import Link from "next/link";
 import { fetchJson, errorMessage } from "@/lib/fetchJson";
 import { usePolling } from "@/lib/usePolling";
 import { STATUS_LABEL } from "@/lib/whatsapp/rules";
-import WhatsAppTemplateFields, { emptyParams, templateReady, type TemplateInfo } from "@/components/ui/WhatsAppTemplateFields";
+import WhatsAppTemplateFields, { PreviewText, emptyParams, templateReady, withAdviser, type TemplateInfo } from "@/components/ui/WhatsAppTemplateFields";
 import WhatsAppNewConversation from "@/components/ui/WhatsAppNewConversation";
 import { AZZUR_OUTCOME_LABEL } from "@/components/ui/WhatsAppAzzurCard";
 import { NEW_MESSAGES_EVENT, OPEN_EVENT, setOpenConversation } from "@/lib/whatsapp/notify";
-import { COMPOSER_LABEL, LEAD_LABEL, LEAD_STATUSES, templateAllowedFor, type ComposerState, type LeadStatus } from "@/lib/whatsapp/rules";
+import { COMPOSER_LABEL, FREE_TEXT_MAX, LEAD_LABEL, LEAD_STATUSES, templateAllowedFor, type ComposerState, type LeadStatus } from "@/lib/whatsapp/rules";
 import { ACCEPT, PendingFile, VoiceRecorder, preparePickedFile } from "@/components/ui/WhatsAppAttach";
 import { failureHint } from "@/lib/whatsapp/errors";
 import { WELCOME_LABEL, isActiveWelcome, type WelcomeState } from "@/lib/whatsapp/welcomeRules";
@@ -84,7 +85,7 @@ type Message = {
 type Detail = {
   conversation: { id: string; waId: string; clientPhone: string; clientName: string; owner: Person | null; ownerPole: string | null };
   messages: Message[];
-  activeNumber: { slot: string; label: string; displayNumber: string };
+  activeNumber: { slot: string; label: string; displayNumber: string; wabaId: string };
   window: { open: boolean; closesAt: string | null };
   composer: { state: ComposerState; awaitingUntil: string | null };
   lead: {
@@ -456,23 +457,38 @@ export default function WhatsAppInbox({ mode }: { mode: Mode }) {
 
   // Templates of the pôle of the conversation's adviser (the sender's for an unassigned one).
   const pole = detail ? (detail.conversation.owner ? detail.conversation.ownerPole : meta?.me?.pole ?? null) : null;
-  const usable = (meta?.templates ?? []).filter((t) => t.sendable && templateAllowedFor(t, pole));
+  const usable = (meta?.templates ?? []).filter((t) => !t.freeParam && t.sendable && templateAllowedFor(t, pole));
+  // Window closed: what the adviser types leaves inside the "Message libre" template of the number
+  // that writes to this client (none until Meta has approved it: the list of templates only).
+  const freeTemplate = detail
+    ? (meta?.templates ?? []).find((t) => t.freeParam && t.sendable && t.body !== null && t.wabaId === detail.activeNumber.wabaId) ?? null
+    : null;
   const template = usable.find((t) => t.name === templateName) ?? null;
   useEffect(() => { setParams(emptyParams(template)); }, [template]);
   // The adviser named in a template: the client's conseiller, or the sender for an unassigned conversation.
   const adviserOwner = detail?.conversation.owner ?? meta?.me ?? null;
   const adviser = adviserOwner ? `${adviserOwner.prenom} ${adviserOwner.nom}`.trim() : "";
 
-  async function send(kind: "text" | "template") {
+  const freeParams = (t: TemplateInfo) => {
+    const out = withAdviser(t, emptyParams(t), adviser);
+    out[t.freeParam! - 1] = text.replace(/\s+/g, " ").trim();
+    return out;
+  };
+
+  async function send(kind: "text" | "template" | "free") {
     if (!selectedId) return;
     setSending(true); setSendError("");
     try {
       await fetchJson(`/api/whatsapp/conversations/${selectedId}/messages`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(kind === "text" ? { type: "text", body: text } : { type: "template", templateName, params }),
+        body: JSON.stringify(
+          kind === "text" ? { type: "text", body: text }
+            : kind === "free" && freeTemplate ? { type: "template", templateName: freeTemplate.name, params: freeParams(freeTemplate) }
+            : { type: "template", templateName, params }
+        ),
       });
-      if (kind === "text") setText(""); else setTemplateName("");
+      if (kind !== "template") setText(""); else setTemplateName("");
     } catch (err) {
       setSendError(errorMessage(err, "Envoi impossible."));
     } finally {
@@ -869,7 +885,9 @@ export default function WhatsAppInbox({ mode }: { mode: Mode }) {
                     ? `fenêtre 24 h ouverte jusqu'à ${formatTime(detail.window.closesAt)}`
                     : detail.composer.state === "awaiting_reply"
                       ? "en attente de la réponse du client"
-                      : "fenêtre 24 h fermée sur ce numéro : modèle uniquement"}
+                      : freeTemplate
+                        ? "plus de 24 h sans message du client : un seul message, puis attendre sa réponse"
+                        : "fenêtre 24 h fermée sur ce numéro : modèle uniquement"}
                 </p>
                 {!detail.canReply ? (
                   <p className="text-sm text-slate-500">
@@ -941,6 +959,38 @@ export default function WhatsAppInbox({ mode }: { mode: Mode }) {
                         <p className="text-[11px] text-slate-400">
                           Glissez-déposez ou collez une image ici. Images, PDF, Word, Excel, audio et vidéos MP4, 4 Mo au plus.
                         </p>
+                      </div>
+                    )}
+                    {detail.composer.state === "template_required" && freeTemplate && (
+                      <div className="space-y-2">
+                        <div className="flex gap-2">
+                          <textarea
+                            className="input flex-1 min-h-[44px]"
+                            rows={2}
+                            maxLength={FREE_TEXT_MAX}
+                            aria-label="Votre message"
+                            placeholder="Votre message…"
+                            value={text}
+                            onChange={(e) => setText(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                                e.preventDefault();
+                                if (!sending && text.trim() && adviser) void send("free");
+                              }
+                            }}
+                          />
+                          <button className="btn btn-primary self-end" disabled={sending || !text.trim() || !adviser} onClick={() => void send("free")}>
+                            {sending ? "Envoi…" : "Envoyer"}
+                          </button>
+                        </div>
+                        {text.trim() && (
+                          <div>
+                            <p className="text-xs font-medium text-slate-500 mb-1">Le client recevra</p>
+                            <div className="rounded-2xl px-3 py-2 text-sm bg-emerald-50 border border-emerald-100 whitespace-pre-wrap break-words text-slate-800">
+                              <PreviewText body={freeTemplate.body ?? ""} params={freeParams(freeTemplate)} />
+                            </div>
+                          </div>
+                        )}
                       </div>
                     )}
                     <div className="space-y-2">

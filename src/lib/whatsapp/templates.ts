@@ -31,6 +31,8 @@ export type TemplateInfo = {
   params: number | null;
   /** 1-based index of the variable the server fills with the adviser's "Prénom Nom", or null. */
   adviserParam: number | null;
+  /** 1-based index of the variable holding the adviser's own text ("Message libre"), or null. */
+  freeParam: number | null;
   /** Sendable: approved by Meta, or Meta's status is unknown. */
   sendable: boolean;
   /** The pôles whose advisers may use it (src/lib/whatsapp/rules.ts). */
@@ -49,7 +51,7 @@ let cache: { at: number; list: TemplateInfo[]; fromMeta: boolean } | null = null
  * e.g. {"alm_appel_manque":2}; 0 turns it off for a template.
  */
 export function adviserParamIndexes(raw = process.env.WHATSAPP_TEMPLATE_ADVISER_PARAM ?? ""): Record<string, number> {
-  const out: Record<string, number> = Object.fromEntries(templateDefs().map((t) => [t.name, 2]));
+  const out: Record<string, number> = Object.fromEntries(templateDefs().map((t) => [t.name, t.adviserParam ?? 2]));
   if (!raw.trim()) return out;
   try {
     const parsed = JSON.parse(raw) as Record<string, unknown>;
@@ -121,6 +123,7 @@ function build(metaByWaba: Map<string, MetaTemplate[] | null>): TemplateInfo[] {
       body,
       params,
       adviserParam: idx > 0 && (params === null || idx <= params) ? idx : null,
+      freeParam: t.freeParam ?? null,
       sendable: status === null || status === "APPROVED",
       poles: t.poles,
       wabaId,

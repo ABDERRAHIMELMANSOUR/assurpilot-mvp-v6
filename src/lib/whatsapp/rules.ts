@@ -117,7 +117,18 @@ export const STATUS_LABEL: Record<string, string> = {
 export const TEMPLATE_POLES = ["SANTE_ALM", "AUTO_ALM", "SANTE_CPA", "AUTO_CPA"] as const;
 export type TemplatePole = (typeof TEMPLATE_POLES)[number];
 
-export type TemplateDef = { name: string; label: string; poles: TemplatePole[] };
+export type TemplateDef = {
+  name: string;
+  label: string;
+  poles: TemplatePole[];
+  /** 1-based variable the server fills with the adviser's name (default 2). */
+  adviserParam?: number;
+  /**
+   * 1-based variable holding the text the adviser types: the template is only a frame around
+   * it, so a client whose 24-hour window is closed can be written to in one's own words.
+   */
+  freeParam?: number;
+};
 
 export const TEMPLATES: readonly TemplateDef[] = [
   { name: "alm_confirmation_demande", label: "Confirmation de demande", poles: ["SANTE_ALM"] },
@@ -125,7 +136,17 @@ export const TEMPLATES: readonly TemplateDef[] = [
   { name: "alm_appel_manque", label: "Appel manqué", poles: ["SANTE_ALM"] },
   // Auto ALM (number +33 7 80 90 05 34): to be created and approved in that number's account.
   { name: "alm_auto_premier_contact", label: "Premier contact (Auto)", poles: ["AUTO_ALM"] },
+  // The message box of a closed conversation (FREE_TEMPLATE_BODY), one per account.
+  { name: "alm_message_conseiller", label: "Message libre", poles: ["SANTE_ALM"], adviserParam: 1, freeParam: 2 },
+  { name: "alm_message_conseiller_auto", label: "Message libre (Auto)", poles: ["AUTO_ALM"], adviserParam: 1, freeParam: 2 },
 ];
+
+/** The text to submit to Meta for the two "Message libre" templates. {{1}}: adviser, {{2}}: what they typed. */
+export const FREE_TEMPLATE_BODY =
+  "Bonjour, c'est {{1}}, votre conseiller ALM Assurances.\n\n{{2}}\n\nVous pouvez me répondre directement ici, sur WhatsApp.";
+
+/** Longest free message: Meta limits the whole template, frame included, to 1024 characters. */
+export const FREE_TEXT_MAX = 800;
 
 const NAME_RE = /^[a-z0-9_]{1,512}$/;
 
@@ -144,7 +165,7 @@ export function templateDefs(raw = process.env.WHATSAPP_TEMPLATES ?? ""): Templa
         : out.get(name)?.poles ?? [];
       if (!poles.length) continue;
       const label = typeof item.label === "string" && item.label.trim() ? item.label.trim().slice(0, 80) : out.get(name)?.label ?? name;
-      out.set(name, { name, label, poles });
+      out.set(name, { ...out.get(name), name, label, poles });
     }
   } catch {
     console.error("[whatsapp] WHATSAPP_TEMPLATES is not a valid JSON array; ignored");

@@ -46,7 +46,7 @@ export async function GET() {
     const withPole = <T extends { team: { nom: string } | null }>({ team, ...p }: T) => ({ ...p, pole: routeKeyFor(team?.nom ?? null, null) });
     const mine = me ? withPole(me) : null;
     return NextResponse.json({
-      templates: user.role === "CONSEILLER" ? templates.templates.filter((t) => templateAllowedFor(t, mine?.pole ?? null)) : templates.templates,
+      templates: user.role === "CONSEILLER" ? templates.templates.filter((t) => t.freeParam || templateAllowedFor(t, mine?.pole ?? null)) : templates.templates,
       templatesFromMeta: templates.fromMeta,
       me: mine,
       assignees: (await withWhatsAppOnly(assignees)).map(withPole),

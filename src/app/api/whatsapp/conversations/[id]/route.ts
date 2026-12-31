@@ -119,7 +119,7 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
           sentBy: by ? { id: by.id, name: `${by.prenom} ${by.nom}`.trim(), role: by.role } : null,
         };
       }),
-      activeNumber: { slot: number.slot, label: number.label, displayNumber: number.displayNumber },
+      activeNumber: { slot: number.slot, label: number.label, displayNumber: number.displayNumber, wabaId: number.wabaId },
       window: { open: window.open, closesAt: window.closesAt },
       composer: { state: composer.state, awaitingUntil: composer.awaitingUntil },
       canReply: canReply(user, conv),
