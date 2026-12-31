@@ -145,6 +145,15 @@ export const TEMPLATES: readonly TemplateDef[] = [
 export const FREE_TEMPLATE_BODY =
   "Bonjour, c'est {{1}}, votre conseiller ALM Assurances.\n\n{{2}}\n\nVous pouvez me répondre directement ici, sur WhatsApp.";
 
+/**
+ * Who gets the message box of a closed conversation: administrators only, and only for a client
+ * who has already written to us (never a first contact). Their message may also follow a template
+ * the client has not answered yet: Meta allows it, "awaiting_reply" is the app's own rule.
+ */
+export function mayWriteFree(role: string, conv: { lastInboundAt: Date | string | null }): boolean {
+  return role === "ADMINISTRATEUR" && conv.lastInboundAt !== null;
+}
+
 /** Longest free message: Meta limits the whole template, frame included, to 1024 characters. */
 export const FREE_TEXT_MAX = 800;
 

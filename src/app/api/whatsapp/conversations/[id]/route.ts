@@ -16,7 +16,7 @@ import { scheduleWhatsAppAzzur } from "@/lib/whatsapp/azzur";
 import { scheduleWhatsAppWelcome } from "@/lib/whatsapp/welcome";
 import { routeKeyFor } from "@/lib/azzurRouting";
 import { sendingNumberForPole } from "@/lib/whatsapp/config";
-import { composerState, isFromAd } from "@/lib/whatsapp/rules";
+import { composerState, isFromAd, mayWriteFree } from "@/lib/whatsapp/rules";
 import { canDeleteMessages } from "@/lib/whatsapp/deleteMessage";
 import { conversationPole, lastOutboundAt } from "@/lib/whatsapp/send";
 
@@ -121,7 +121,7 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
       }),
       activeNumber: { slot: number.slot, label: number.label, displayNumber: number.displayNumber, wabaId: number.wabaId },
       window: { open: window.open, closesAt: window.closesAt },
-      composer: { state: composer.state, awaitingUntil: composer.awaitingUntil },
+      composer: { state: composer.state, awaitingUntil: composer.awaitingUntil, freeMessage: mayWriteFree(user.role, conv) },
       canReply: canReply(user, conv),
       canQualify: user.role !== "CONSEILLER" || conv.ownerUserId === user.userId,
       canAssign: user.role !== "CONSEILLER",

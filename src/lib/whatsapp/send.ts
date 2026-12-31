@@ -54,9 +54,10 @@ export async function adviserPole(userId: string | null): Promise<RouteKey | nul
  * ALM templates) is ALWAYS set here to `adviser` ("Prénom Nom" of the client's
  * conseiller), whatever the browser sent, so a client never receives another
  * adviser's name or a made-up one. `pole` is the pôle of that conseiller: only
- * the templates of that pôle are accepted.
+ * the templates of that pôle are accepted. `allowFree`: the sender may use "Message libre"
+ * in this conversation (rules.ts mayWriteFree); refused everywhere else.
  */
-export async function parseSendRequest(raw: Record<string, unknown>, adviser: string, pole: string | null = null): Promise<SendRequest> {
+export async function parseSendRequest(raw: Record<string, unknown>, adviser: string, pole: string | null = null, allowFree = false): Promise<SendRequest> {
   if (raw.type === "text") {
     const body = typeof raw.body === "string" ? raw.body.trim() : "";
     if (!body) throw badRequest("Message vide");
@@ -69,6 +70,9 @@ export async function parseSendRequest(raw: Record<string, unknown>, adviser: st
     const template = await findTemplate(templateName);
     if (!template) throw badRequest("Modèle inconnu");
     // A Santé adviser sends Santé templates, an Auto adviser Auto templates.
+    if (template.freeParam && !allowFree) {
+      throw new ApiError(403, "Message libre réservé aux administrateurs, quand le client a déjà écrit");
+    }
     // "Message libre" follows the number that writes to the client instead (checked in sendInConversation).
     if (!template.freeParam && !templateAllowedFor(template, pole)) throw badRequest(`Le modèle ${templateName} n'est pas un modèle de ce pôle`);
     if (template.status === "ABSENT") {
@@ -175,7 +179,8 @@ export async function sendInConversation(
   // user gets a clear reason: free text and files only inside the client's 24-hour window
   // (Meta's rule); after a template, nothing more until the client answers.
   const { state } = composerState(conv, await lastOutboundAt(conv.id), number.phoneNumberId);
-  if (state === "awaiting_reply") {
+  const free = req.type === "template" && req.free;
+  if (state === "awaiting_reply" && !free) {
     throw new ApiError(
       409,
       "En attente de la réponse du client : un message lui a déjà été envoyé. La conversation s'ouvrira dès qu'il répondra."
@@ -189,7 +194,7 @@ export async function sendInConversation(
   }
 
   // The client asked not to be written to any more: only an answer to them is allowed.
-  if (req.type === "template" && req.free && state !== "open" && (await isOptedOut(conv.waId))) {
+  if (free && state !== "open" && (await isOptedOut(conv.waId))) {
     throw new ApiError(409, "Ce client a demandé à ne plus recevoir de messages (STOP) : vous pourrez lui répondre s'il vous réécrit.");
   }
 
