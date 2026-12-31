@@ -43,7 +43,7 @@ export default function WhatsAppNewConversation({
   const owner = mode === "conseiller" ? me : assignees.find((a) => a.id === ownerId) ?? null;
   // Only the templates of the pôle of the conversation's adviser (Santé, Auto...).
   const pole = (owner ?? me)?.pole ?? null;
-  const sendable = templates.filter((t) => t.sendable && templateAllowedFor(t, pole));
+  const sendable = templates.filter((t) => !t.freeParam && t.sendable && templateAllowedFor(t, pole));
   const template = sendable.find((t) => t.name === templateName) ?? null;
   useEffect(() => { setParams(emptyParams(template)); }, [template]);
   // The adviser named in the message: the owner, or the sender for an unassigned conversation.
@@ -134,9 +134,9 @@ export default function WhatsAppNewConversation({
               ...sendable.map((t) => ({ value: t.name, label: t.label, hint: `(${t.name})` })),
             ]}
           />
-          {templates.some((t) => !t.sendable && templateAllowedFor(t, pole)) && (
+          {templates.some((t) => !t.freeParam && !t.sendable && templateAllowedFor(t, pole)) && (
             <span className="text-[11px] text-slate-400">
-              Non approuvé(s) par Meta, donc masqué(s) : {templates.filter((t) => !t.sendable && templateAllowedFor(t, pole)).map((t) => t.name).join(", ")}
+              Non approuvé(s) par Meta, donc masqué(s) : {templates.filter((t) => !t.freeParam && !t.sendable && templateAllowedFor(t, pole)).map((t) => t.name).join(", ")}
             </span>
           )}
           {sendable.length === 0 && (

@@ -11,6 +11,7 @@ import type { NextRequest } from "next/server";
 import { forbidden, handleApiError, readJson, requireUser } from "@/lib/api";
 import { canReply, loadVisibleConversation } from "@/lib/whatsapp/scope";
 import { adviserName, adviserPole, parseSendRequest, sendInConversation } from "@/lib/whatsapp/send";
+import { mayWriteFree } from "@/lib/whatsapp/rules";
 import { withWhatsAppTables } from "@/lib/whatsapp/tables";
 
 export const runtime = "nodejs";
@@ -26,7 +27,8 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     const request = await parseSendRequest(
       raw,
       await adviserName(conv.ownerUserId ?? user.userId),
-      await adviserPole(conv.ownerUserId ?? user.userId)
+      await adviserPole(conv.ownerUserId ?? user.userId),
+      mayWriteFree(user.role, conv)
     );
 
     const message = await sendInConversation(conv, request, user.userId);

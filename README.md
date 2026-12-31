@@ -1245,7 +1245,10 @@ Conversations WhatsApp avec les clients, dans l'application (`src/lib/whatsapp/`
   une conversation est écrite depuis le numéro sur lequel le client a écrit, sinon depuis celui du pôle de son
   conseiller ; un pôle sans numéro dédié utilise le numéro principal / backup actif. Les modèles d'un pôle sont lus
   et envoyés dans le compte WhatsApp de son numéro (`alm_auto_premier_contact` pour Auto ALM) ; un modèle absent
-  de ce compte chez Meta ne s'envoie pas. Le webhook est le même : l'app Meta doit être abonnée à chaque compte
+  de ce compte chez Meta ne s'envoie pas. Les modèles « Message libre » (`alm_message_conseiller` pour Santé ALM,
+  `alm_message_conseiller_auto` pour Auto ALM, texte `FREE_TEMPLATE_BODY` de `rules.ts`) donnent aux administrateurs une zone de
+  saisie quand la fenêtre de 24 h est fermée et que le client a déjà écrit : ce qu'ils
+  écrivent part dans la variable `{{2}}` ; tant que Meta ne les a pas approuvés, seule la liste des modèles s'affiche. Le webhook est le même : l'app Meta doit être abonnée à chaque compte
   WhatsApp (`POST /{waba-id}/subscribed_apps`) et le jeton doit y avoir accès.
 - **Tables** : `wa_conversations`, `wa_messages`, `wa_switch_log`, `wa_dispatch`, `wa_media`,
   `wa_conversion_events` (+ colonnes `wa_conversations.initiatedById`, `wa_conversations.azzur*`,

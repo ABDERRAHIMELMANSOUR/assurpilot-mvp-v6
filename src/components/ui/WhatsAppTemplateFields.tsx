@@ -15,6 +15,8 @@ export type TemplateInfo = {
   body: string | null;
   params: number | null;
   adviserParam: number | null;
+  freeParam: number | null;
+  wabaId: string;
   sendable: boolean;
   poles: string[];
 };
@@ -117,7 +119,7 @@ export default function WhatsAppTemplateFields({
 }
 
 /** The rendered body, with any variable still empty highlighted. */
-function PreviewText({ body, params }: { body: string; params: string[] }) {
+export function PreviewText({ body, params }: { body: string; params: string[] }) {
   const text = renderTemplate(body, params);
   const parts = text.split(/(\{\{\s*\d+\s*\}\})/g);
   return (

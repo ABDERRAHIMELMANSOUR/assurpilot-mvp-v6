@@ -8,12 +8,13 @@ import { prisma } from "@/lib/prisma";
 import { ApiError, badRequest } from "@/lib/api";
 import { accessToken, sendingNumberForPole, type WaNumber } from "@/lib/whatsapp/config";
 import { sendMessage, uploadMedia, type OutgoingMessage } from "@/lib/whatsapp/graph";
-import { composerState, isTemplateName, preview, renderTemplate, templateAllowedFor } from "@/lib/whatsapp/rules";
+import { FREE_TEXT_MAX, composerState, isTemplateName, preview, renderTemplate, templateAllowedFor } from "@/lib/whatsapp/rules";
 import { outboundBody, type OutboundFile } from "@/lib/whatsapp/outboundMedia";
 import { routeKeyFor, type RouteKey } from "@/lib/azzurRouting";
 import { loadWaAzzurSettings, poleOfNumber } from "@/lib/whatsapp/azzur";
 import { findTemplate } from "@/lib/whatsapp/templates";
 import { withWhatsAppTables } from "@/lib/whatsapp/tables";
+import { isOptedOut } from "@/lib/whatsapp/optout";
 import { stopWelcomeForManual } from "@/lib/whatsapp/welcomeStop";
 
 export type SendRequest =
@@ -27,6 +28,8 @@ export type SendRequest =
       wabaId: string;
       /** The final text, when Meta gave us the template body. */
       rendered: string | null;
+      /** The adviser's own words inside a "Message libre" template. */
+      free: boolean;
     }
   | { type: "media"; file: OutboundFile; caption: string };
 
@@ -51,9 +54,10 @@ export async function adviserPole(userId: string | null): Promise<RouteKey | nul
  * ALM templates) is ALWAYS set here to `adviser` ("Prénom Nom" of the client's
  * conseiller), whatever the browser sent, so a client never receives another
  * adviser's name or a made-up one. `pole` is the pôle of that conseiller: only
- * the templates of that pôle are accepted.
+ * the templates of that pôle are accepted. `allowFree`: the sender may use "Message libre"
+ * in this conversation (rules.ts mayWriteFree); refused everywhere else.
  */
-export async function parseSendRequest(raw: Record<string, unknown>, adviser: string, pole: string | null = null): Promise<SendRequest> {
+export async function parseSendRequest(raw: Record<string, unknown>, adviser: string, pole: string | null = null, allowFree = false): Promise<SendRequest> {
   if (raw.type === "text") {
     const body = typeof raw.body === "string" ? raw.body.trim() : "";
     if (!body) throw badRequest("Message vide");
@@ -66,7 +70,11 @@ export async function parseSendRequest(raw: Record<string, unknown>, adviser: st
     const template = await findTemplate(templateName);
     if (!template) throw badRequest("Modèle inconnu");
     // A Santé adviser sends Santé templates, an Auto adviser Auto templates.
-    if (!templateAllowedFor(template, pole)) throw badRequest(`Le modèle ${templateName} n'est pas un modèle de ce pôle`);
+    if (template.freeParam && !allowFree) {
+      throw new ApiError(403, "Message libre réservé aux administrateurs, quand le client a déjà écrit");
+    }
+    // "Message libre" follows the number that writes to the client instead (checked in sendInConversation).
+    if (!template.freeParam && !templateAllowedFor(template, pole)) throw badRequest(`Le modèle ${templateName} n'est pas un modèle de ce pôle`);
     if (template.status === "ABSENT") {
       throw badRequest(`Le modèle ${templateName} n'existe pas encore chez Meta sur le compte WhatsApp de ce pôle`);
     }
@@ -84,6 +92,9 @@ export async function parseSendRequest(raw: Record<string, unknown>, adviser: st
       throw badRequest(`Le modèle ${templateName} attend ${template.params} variable(s)`);
     }
     if (params.some((p) => !p)) throw badRequest("Toutes les variables du modèle doivent être remplies");
+    if (template.freeParam && params[template.freeParam - 1].length > FREE_TEXT_MAX) {
+      throw badRequest(`Message trop long (${FREE_TEXT_MAX} caractères au plus tant que le client n'a pas répondu)`);
+    }
     if (params.some((p) => p.length > 1024)) throw badRequest("Variable trop longue");
 
     return {
@@ -93,6 +104,7 @@ export async function parseSendRequest(raw: Record<string, unknown>, adviser: st
       language: template.language,
       wabaId: template.wabaId,
       rendered: template.body !== null ? renderTemplate(template.body, params) : null,
+      free: template.freeParam !== null,
     };
   }
   throw badRequest("type doit valoir \"text\" ou \"template\"");
@@ -167,7 +179,8 @@ export async function sendInConversation(
   // user gets a clear reason: free text and files only inside the client's 24-hour window
   // (Meta's rule); after a template, nothing more until the client answers.
   const { state } = composerState(conv, await lastOutboundAt(conv.id), number.phoneNumberId);
-  if (state === "awaiting_reply") {
+  const free = req.type === "template" && req.free;
+  if (state === "awaiting_reply" && !free) {
     throw new ApiError(
       409,
       "En attente de la réponse du client : un message lui a déjà été envoyé. La conversation s'ouvrira dès qu'il répondra."
@@ -178,6 +191,11 @@ export async function sendInConversation(
       409,
       "Fenêtre de 24 h fermée sur le numéro actif : seul un modèle (template) peut être envoyé."
     );
+  }
+
+  // The client asked not to be written to any more: only an answer to them is allowed.
+  if (free && state !== "open" && (await isOptedOut(conv.waId))) {
+    throw new ApiError(409, "Ce client a demandé à ne plus recevoir de messages (STOP) : vous pourrez lui répondre s'il vous réécrit.");
   }
 
   // A person writes: the automatic welcome (src/lib/whatsapp/welcome.ts) stops here for good.
