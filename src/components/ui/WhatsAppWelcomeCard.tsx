@@ -7,7 +7,7 @@
 // Rules in src/lib/whatsapp/welcome.ts.
 import { useCallback, useEffect, useState } from "react";
 import { errorMessage, fetchJson } from "@/lib/fetchJson";
-import { WELCOME_LABEL, askSlotText, confirmText, greetingText, type WelcomeState } from "@/lib/whatsapp/welcomeRules";
+import { WELCOME_LABEL, askAgainText, askSlotText, confirmText, greetingText, type WelcomeState } from "@/lib/whatsapp/welcomeRules";
 
 type State = {
   enabled: boolean;
@@ -56,9 +56,10 @@ export default function WhatsAppWelcomeCard() {
         <div>
           <h2 className="font-semibold">Accueil automatique des nouveaux clients</h2>
           <p className="text-xs text-slate-500 max-w-2xl mt-0.5">
-            Quand un client ouvre une conversation WhatsApp, le conseiller attribué lui répond automatiquement : remerciement,
-            présentation, puis « messages ou rendez-vous téléphonique ? ». S&apos;il choisit le rendez-vous, son créneau est demandé,
-            confirmé avec le nom et la ligne du conseiller, et affiché au conseiller. Une seule fois par nouvelle conversation ;
+            Quand un client ouvre une conversation WhatsApp, le conseiller attribué se présente automatiquement et
+            demande « messages ou appel ? ». S&apos;il choisit l&apos;appel, son créneau est demandé (une relance si l&apos;heure manque),
+            confirmé avec la ligne du conseiller, et affiché au conseiller. Une question, un refus ou « vous êtes une IA ? » arrête
+            l&apos;automatisme : c&apos;est au conseiller de répondre. Une seule fois par nouvelle conversation ;
             dès qu&apos;un conseiller écrit, l&apos;automatisme s&apos;arrête. Sans conseiller attribué, il attend jusqu&apos;à 2 h une attribution.
           </p>
         </div>
@@ -107,8 +108,8 @@ export default function WhatsAppWelcomeCard() {
             {showText ? "Masquer les messages envoyés" : "Voir les messages envoyés"}
           </button>
           {showText && (
-            <div className="grid gap-2 md:grid-cols-3 text-xs">
-              {[greetingText(sample, true) + "\n\n[Par messages] [RDV téléphonique]", askSlotText(), confirmText(sample.adviser, "mardi vers 14 h", "03 74 00 00 00")].map((t, i) => (
+            <div className="grid gap-2 md:grid-cols-2 text-xs">
+              {[greetingText(sample) + "\n\n[Par messages] [RDV téléphonique]", askSlotText(), askAgainText("demain"), confirmText("mardi vers 14h", "03 74 00 00 00")].map((t, i) => (
                 <p key={i} className="rounded-xl border border-emerald-100 bg-emerald-50 p-3 whitespace-pre-wrap text-slate-800">{t}</p>
               ))}
             </div>

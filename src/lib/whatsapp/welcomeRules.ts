@@ -14,6 +14,8 @@
 //        │  "RDV téléphonique"
 //        ▼
 //    ASKED_SLOT ── slot given ──► CALLBACK (manual, slot saved and shown to the adviser)
+//        │  "ok", or a day without an hour: asked again, once
+//        └─ a question, a refusal, "are you an AI?" ──► MANUAL (the adviser answers)
 //
 // Anything else ends the automation for good: MANUAL (the adviser wrote, or the client
 // answered something else), EXPIRED (no answer within 24 h), FAILED (Meta refused).
@@ -115,26 +117,124 @@ export function clientFirstName(profileName: string): string {
   return /^[\p{L}][\p{L}'-]{1,29}$/u.test(first) ? first.charAt(0).toUpperCase() + first.slice(1).toLowerCase() : "";
 }
 
+/** "Anita morel", "SARAH LAURENT" -> "Anita Morel", "Sarah Laurent", as a person signs. */
+export function tidyName(name: string): string {
+  return name
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase()
+    .replace(/(^|[\s'-])(\p{L})/gu, (_, sep: string, c: string) => sep + c.toUpperCase());
+}
+
+/**
+ * The client asks whether they are talking to a machine. The automation never answers that:
+ * it stops and the adviser replies in person. ("boîte automatique" is about their car.)
+ */
+export function asksIfAutomated(raw: string): boolean {
+  const t = fold(raw);
+  return (
+    /\b(robots?|chat ?bot|bot|ia|chat ?gpt|intelligen\w* artif\w*)\b/.test(t) ||
+    /\b(messages?|reponses?|repondeur) (est |sont |c'est )?(automati\w*|auto)\b/.test(t) ||
+    /\b(vraie? personne|(un|une|etes|es) (vrai )?humaine?)\b/.test(t)
+  );
+}
+
+export type SlotReading =
+  /** Enough to call: an hour or a part of the day, or "now". `when` is said back to the client. */
+  | { kind: "SLOT"; when: string }
+  /** A day without an hour. */
+  | { kind: "DAY"; when: string }
+  /** "ok", "oui merci", a thumb up: agrees, but gives no time. */
+  | { kind: "ACK" }
+  /** Would rather write than be called. */
+  | { kind: "MESSAGES" }
+  /** Anything else: for the adviser. */
+  | { kind: "OTHER" };
+
+const DAY =
+  /\b(lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|apres[- ]demain|demain|aujourd'? ?hui|ajd|week[- ]?end|semaine|\d{1,2}\/\d{1,2}|\d{1,2} (?:janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre))\b/g;
+const HOUR = /\b([01]?\d|2[0-3]) ?(?:h(?:eures?)?|:)(?: ?([0-5]\d))?(?![\w:])/g;
+const PART = /\b(matin(?:ee)?|apres[- ]?midi|aprem|soir(?:ee)?|midi|journee)\b/g;
+const ANYTIME = /\b(maintenant|tout de suite|immediatement|des que possible|quand vous (?:voulez|pouvez)|n'importe quand)\b/;
+const REFUSAL = /\b(pas (?:trop |encore )?(?:dispo\w*|possible|libre|la|demain|aujourd|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|maintenant)|(?:peux|peut|pourrai|veux) pas|impossible|non)\b/;
+/** Words that change the meaning of the hour next to them: the slot is not said back. */
+const NUANCE = /\b(avant|apres(?![- ]?(?:midi|demain))|entre|partir|jusqu\w*|fini\w*|ou|sauf|dans|depuis|travail\w*|prochaine?|semaine|week[- ]?end)\b/;
+const ACK_WORDS = new Set(
+  "ok okay oui d'accord daccord dac ca marche va c'est cest bon parfait impeccable nickel super tres bien merci beaucoup bonjour bonsoir entendu volontiers avec plaisir svp note".split(" ")
+);
+
+const DAY_SAID: Record<string, string> = { "apres demain": "après-demain", "apres-demain": "après-demain" };
+
+/** What the client's answer to "when shall I call you?" says. */
+export function readSlot(raw: string): SlotReading {
+  const t = fold(raw).replace(/\bbonne (fin de )?(journee|soiree|matinee|apres[- ]?midi)\b/g, " ");
+  // Media ("[Image]") and long explanations are for a person to read.
+  if (/^\[.*\]$/.test(t) || t.length > 160) return { kind: "OTHER" };
+  const days = t.match(DAY) ?? [];
+  const hours = Array.from(t.matchAll(HOUR));
+  const parts = t.match(PART) ?? [];
+  const timed = hours.length > 0 || parts.length > 0;
+
+  // "par message plutôt, je travaille jusqu'à 17 h": the hour is not one for a call.
+  if (parseWelcomeChoice(raw) === "MESSAGES" && !/^\s*[12]\s*$/.test(t)) return timed ? { kind: "OTHER" } : { kind: "MESSAGES" };
+  if (REFUSAL.test(t)) return { kind: "OTHER" };
+
+  const day = days.length === 1 ? DAY_SAID[days[0]] ?? days[0] : "";
+  const sayable = days.length <= 1 && !NUANCE.test(t) && !/^(ajd|\d)/.test(day);
+  const dayText = /^aujourd/.test(day) ? "aujourd'hui" : day;
+  if (timed) {
+    let when = "";
+    if (sayable && hours.length === 1 && parts.length === 0) {
+      when = `${dayText} vers ${Number(hours[0][1])}h${hours[0][2] && hours[0][2] !== "00" ? hours[0][2] : ""}`.trim();
+    } else if (sayable && dayText && dayText !== "aujourd'hui" && hours.length === 0 && parts.length === 1) {
+      const p = parts[0];
+      when = `${dayText} ${/^(apres|aprem)/.test(p) ? "après-midi" : /^matin/.test(p) ? "matin" : /^soir/.test(p) ? "soir" : p === "midi" ? "midi" : "dans la journée"}`;
+    }
+    return { kind: "SLOT", when: when || "à ce moment-là" };
+  }
+  if (ANYTIME.test(t)) return { kind: "SLOT", when: "dès que possible" };
+  if (days.length) return { kind: "DAY", when: sayable ? dayText : "" };
+
+  const words = t.replace(/[^\p{L}' ]/gu, " ").split(/\s+/).filter(Boolean);
+  if (words.every((w) => ACK_WORDS.has(w)) && !/[?\d]/.test(t)) return { kind: "ACK" };
+  return { kind: "OTHER" };
+}
+
+/** Does the text name a day ("jeudi", "demain", "12/01")? */
+export function namesDay(raw: string): boolean {
+  return (fold(raw).match(DAY) ?? []).length > 0;
+}
+
+/** "14" or "vers 14", once we asked "vers quelle heure ?": an hour like any other. */
+export function hourAnswer(raw: string): string {
+  const m = /^\s*(?:(?:vers|a|à)\s+)?(\d{1,2})\s*[.!]?\s*$/i.exec(raw);
+  return m && Number(m[1]) >= 7 && Number(m[1]) <= 21 ? `${m[1]}h` : raw;
+}
+
+// The wording. It follows how the advisers themselves write to clients: one idea, one
+// question, no emoji, no list, nothing repeated. The inbox marks each one as automatic for the
+// team; none of them says it was typed by hand, and the client who asks gets the adviser.
+
 export type WelcomeTexts = { adviser: string; client: string };
 
-/** Step 1: thanks, the adviser introduces themselves, and asks messages or phone appointment. */
-export function greetingText({ adviser, client }: WelcomeTexts, withButtons: boolean): string {
+/** Step 1: who will take care of them, and messages or a call? Same text with or without the buttons. */
+export function greetingText({ adviser, client }: WelcomeTexts): string {
   const hello = client ? `Bonjour ${client},` : "Bonjour,";
-  const ask = withButtons
-    ? "Pour faciliter nos échanges, préférez-vous continuer par messages ici sur WhatsApp, ou fixer un rendez-vous téléphonique ?"
-    : "Pour faciliter nos échanges, préférez-vous :\n1️⃣ continuer par messages ici sur WhatsApp\n2️⃣ fixer un rendez-vous téléphonique\n\nRépondez simplement 1 ou 2.";
-  return `${hello}\n\nMerci pour votre confiance ! Je suis ${adviser}, votre conseiller.\n\n${ask}`;
+  return `${hello} c'est ${tidyName(adviser)}, je m'occupe de votre demande.\n\nOn continue par messages ici, ou vous préférez que je vous appelle ?`;
 }
 
 /** Step 2: which day and time suits the client for the call. */
 export function askSlotText(): string {
-  return "Avec plaisir ! Quel jour et à quelle heure préférez-vous que je vous appelle ? (par exemple : « mardi vers 14 h »)";
+  return "D'accord, je vous appelle quand ? Dites-moi le jour et vers quelle heure.";
 }
 
-/** Step 3: the appointment confirmed with the adviser's full name and the number they will call from. */
-export function confirmText(adviser: string, slot: string, phone: string): string {
-  const from = phone
-    ? `Je suis ${adviser} et je vous appellerai depuis le ${phone}. Pensez à enregistrer ce numéro pour reconnaître mon appel.`
-    : `Je suis ${adviser} et je vous appellerai à ce moment-là.`;
-  return `C'est noté ✅ Rendez-vous téléphonique : « ${slot} ».\n\n${from}\n\nÀ très vite !`;
+/** Step 2 again, once: the client agreed but gave no time, or gave a day without an hour. */
+export function askAgainText(day: string | null): string {
+  if (day === null) return "Vous êtes disponible quel jour, et vers quelle heure ?";
+  return day ? `Très bien pour ${day}, vers quelle heure ?` : "Très bien, vers quelle heure ?";
+}
+
+/** Step 3: when the adviser calls, and from which number. */
+export function confirmText(when: string, phone: string): string {
+  return `C'est noté, je vous appelle ${when}${phone ? ` depuis le ${phone}` : ""}.`;
 }
